@@ -1,0 +1,236 @@
+package com.jarvis.assistant
+
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.text.InputType
+import android.view.Gravity
+import android.view.ViewGroup
+import android.widget.*
+import androidx.appcompat.app.AppCompatActivity
+import com.google.mediapipe.tasks.genai.llminference.LlmInference
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.Calendar
+import kotlin.concurrent.thread
+
+const val MODEL_URL = "https://huggingface.co/litert-community/Gemma3-1B-IT/resolve/main/gemma3-1b-it-int4.task"
+const val MODEL_FILE = "model.task"
+
+class MainActivity : AppCompatActivity() {
+    private val ui = Handler(Looper.getMainLooper())
+    private lateinit var log: LinearLayout
+    private lateinit var scroll: ScrollView
+    private lateinit var input: EditText
+    private lateinit var send: Button
+    private var llm: LlmInference? = null
+    private val history = StringBuilder()
+    private var userName = ""
+
+    private val gold = Color.parseColor("#F2C14E")
+    private val navy = Color.parseColor("#0B1A33")
+    private val panel = Color.parseColor("#13294D")
+    private val blue = Color.parseColor("#2B5EA8")
+    private val softRed = Color.parseColor("#E0707A")
+
+    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
+
+    private fun bg(color: Int, radius: Int = 16, stroke: Int = 0): GradientDrawable =
+        GradientDrawable().apply {
+            setColor(color)
+            cornerRadius = dp(radius).toFloat()
+            if (stroke != 0) setStroke(dp(1), stroke)
+        }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        userName = getSharedPreferences("j", 0).getString("name", "") ?: ""
+        buildUi()
+        if (userName.isEmpty()) askName() else start()
+    }
+
+    private fun buildUi() {
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(navy)
+        }
+        val header = TextView(this).apply {
+            text = "ДЖАРВИС"
+            setTextColor(gold)
+            textSize = 20f
+            letterSpacing = 0.25f
+            typeface = Typeface.DEFAULT_BOLD
+            setPadding(dp(18), dp(16), dp(18), dp(16))
+            background = GradientDrawable(
+                GradientDrawable.Orientation.LEFT_RIGHT,
+                intArrayOf(Color.parseColor("#13294D"), Color.parseColor("#3A2A4D"), Color.parseColor("#6B3A4D"))
+            )
+        }
+        root.addView(header, ViewGroup.LayoutParams(-1, -2))
+
+        log = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+        }
+        scroll = ScrollView(this).apply { addView(log) }
+        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(dp(10), dp(8), dp(10), dp(10))
+        }
+        input = EditText(this).apply {
+            hint = "Напиши Джарвису..."
+            setHintTextColor(Color.parseColor("#8FA3C4"))
+            setTextColor(Color.WHITE)
+            background = bg(panel, 22, Color.parseColor("#2A4A7C"))
+            setPadding(dp(16), dp(12), dp(16), dp(12))
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+            maxLines = 4
+        }
+        send = Button(this).apply {
+            text = "➤"
+            setTextColor(navy)
+            typeface = Typeface.DEFAULT_BOLD
+            background = GradientDrawable(
+                GradientDrawable.Orientation.LEFT_RIGHT,
+                intArrayOf(softRed, gold)
+            ).apply { cornerRadius = dp(22).toFloat() }
+            setOnClickListener { onSend() }
+        }
+        row.addView(input, LinearLayout.LayoutParams(0, -2, 1f))
+        row.addView(send, LinearLayout.LayoutParams(dp(56), dp(48)).apply { leftMargin = dp(8) })
+        root.addView(row, ViewGroup.LayoutParams(-1, -2))
+        setContentView(root)
+    }
+
+    private fun bubble(text: String, mine: Boolean): TextView {
+        val tv = TextView(this).apply {
+            this.text = text
+            setTextColor(Color.WHITE)
+            textSize = 16f
+            setPadding(dp(14), dp(10), dp(14), dp(10))
+            background = if (mine) bg(blue) else bg(panel, 16, Color.parseColor("#8A7430"))
+        }
+        val lp = LinearLayout.LayoutParams(-2, -2).apply {
+            topMargin = dp(5); bottomMargin = dp(5)
+            gravity = if (mine) Gravity.END else Gravity.START
+            if (mine) leftMargin = dp(60) else rightMargin = dp(60)
+        }
+        log.addView(tv, lp)
+        scroll.post { scroll.fullScroll(ScrollView.FOCUS_DOWN) }
+        return tv
+    }
+
+    private fun askName() {
+        send.isEnabled = false
+        bubble("Привет! Я Джарвис. Как тебя зовут?", false)
+        val et = EditText(this).apply { hint = "Твоё имя"; setSingleLine() }
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Как тебя зовут?")
+            .setView(et)
+            .setCancelable(false)
+            .setPositiveButton("Готово") { _, _ ->
+                userName = et.text.toString().trim().ifEmpty { "друг" }
+                getSharedPreferences("j", 0).edit().putString("name", userName).apply()
+                start()
+            }.show()
+    }
+
+    private fun greeting(): String {
+        val h = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+        val g = when { h < 5 -> "Доброй ночи"; h < 12 -> "Доброе утро"; h < 18 -> "Добрый день"; else -> "Добрый вечер" }
+        return "$g, $userName! Чем могу помочь?"
+    }
+
+    private fun start() {
+        send.isEnabled = false
+        val f = File(filesDir, MODEL_FILE)
+        if (f.exists() && f.length() > 100_000_000) loadModel(f) else download(f)
+    }
+
+    private fun download(f: File) {
+        val status = bubble("Скачиваю модель, это один раз. Нужен Wi-Fi...", false)
+        thread {
+            try {
+                val tmp = File(filesDir, MODEL_FILE + ".part")
+                val c = URL(MODEL_URL).openConnection() as HttpURLConnection
+                c.connectTimeout = 15000
+                c.readTimeout = 30000
+                val total = c.contentLengthLong
+                var got = 0L
+                var lastShown = -1
+                c.inputStream.use { ins ->
+                    tmp.outputStream().use { out ->
+                        val buf = ByteArray(64 * 1024)
+                        while (true) {
+                            val n = ins.read(buf)
+                            if (n < 0) break
+                            out.write(buf, 0, n)
+                            got += n
+                            val pct = if (total > 0) (got * 100 / total).toInt() else 0
+                            if (pct != lastShown) {
+                                lastShown = pct
+                                ui.post { status.text = "Скачиваю модель: $pct%" }
+                            }
+                        }
+                    }
+                }
+                tmp.renameTo(f)
+                ui.post { loadModel(f) }
+            } catch (e: Exception) {
+                ui.post { status.text = "Не вышло скачать: ${e.message}. Закрой и открой приложение, чтобы повторить." }
+            }
+        }
+    }
+
+    private fun loadModel(f: File) {
+        val status = bubble("Загружаю модель в память...", false)
+        thread {
+            try {
+                val opts = LlmInference.LlmInferenceOptions.builder()
+                    .setModelPath(f.absolutePath)
+                    .setMaxTokens(1024)
+                    .build()
+                llm = LlmInference.createFromOptions(this, opts)
+                ui.post {
+                    log.removeView(status)
+                    bubble(greeting(), false)
+                    send.isEnabled = true
+                }
+            } catch (e: Throwable) {
+                ui.post { status.text = "Ошибка загрузки модели: ${e.message}" }
+            }
+        }
+    }
+
+    private fun onSend() {
+        val q = input.text.toString().trim()
+        val m = llm ?: return
+        if (q.isEmpty()) return
+        input.setText("")
+        bubble(q, true)
+        val wait = bubble("...", false)
+        send.isEnabled = false
+        history.append("<start_of_turn>user\n").append(q).append("<end_of_turn>\n<start_of_turn>model\n")
+        val prompt = "<start_of_turn>user\nТы Джарвис, домашний помощник. Пользователя зовут $userName. Отвечай только на русском языке, коротко и по-доброму.<end_of_turn>\n" + history.toString().takeLast(3000)
+        thread {
+            val ans = try { m.generateResponse(prompt).trim() } catch (e: Throwable) { "Ошибка: ${e.message}" }
+            history.append(ans).append("<end_of_turn>\n")
+            ui.post {
+                wait.text = ans
+                send.isEnabled = true
+                scroll.post { scroll.fullScroll(ScrollView.FOCUS_DOWN) }
+            }
+        }
+    }
+
+    override fun onDestroy() {
+        llm?.close()
+        super.onDestroy()
+    }
+}
