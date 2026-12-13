@@ -30,6 +30,7 @@ class MainActivity : AppCompatActivity() {
     private var llm: LlmInference? = null
     private val history = StringBuilder()
     private var userName = ""
+    private lateinit var voice: VoiceHelper
 
     private val gold = Color.parseColor("#F2C14E")
     private val navy = Color.parseColor("#0B1A33")
@@ -103,6 +104,10 @@ class MainActivity : AppCompatActivity() {
             setOnClickListener { onSend() }
         }
         row.addView(input, LinearLayout.LayoutParams(0, -2, 1f))
+        val mic = Button(this).apply { text = "🎤"; setOnClickListener { voice.listen() } }
+        val clear = Button(this).apply { text = "🗑"; setOnClickListener { log.removeAllViews(); history.setLength(0) } }
+        row.addView(mic, LinearLayout.LayoutParams(dp(52), dp(48)).apply { leftMargin = dp(6) })
+        row.addView(clear, LinearLayout.LayoutParams(dp(52), dp(48)).apply { leftMargin = dp(6) })
         row.addView(send, LinearLayout.LayoutParams(dp(56), dp(48)).apply { leftMargin = dp(8) })
         root.addView(row, ViewGroup.LayoutParams(-1, -2))
         setContentView(root)
@@ -231,6 +236,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         llm?.close()
+        voice.release()
         super.onDestroy()
     }
 }
