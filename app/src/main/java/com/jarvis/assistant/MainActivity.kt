@@ -18,7 +18,7 @@ import java.net.URL
 import java.util.Calendar
 import kotlin.concurrent.thread
 
-const val MODEL_URL = "https://huggingface.co/litert-community/Gemma3-1B-IT/resolve/main/gemma3-1b-it-int4.task"
+const val MODEL_URL = "https://github.com/AB527/open-model/releases/download/v1/gemma3-1b-it-int4.task"
 const val MODEL_FILE = "model.task"
 
 class MainActivity : AppCompatActivity() {
