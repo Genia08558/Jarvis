@@ -73,7 +73,16 @@ class MainActivity : AppCompatActivity() {
                 intArrayOf(Color.parseColor("#13294D"), Color.parseColor("#3A2A4D"), Color.parseColor("#6B3A4D"))
             )
         }
-        root.addView(header, ViewGroup.LayoutParams(-1, -2))
+        headerView = header
+        val topBar = android.widget.FrameLayout(this)
+        topBar.addView(header, android.widget.FrameLayout.LayoutParams(-1, -2))
+        val menuBtn = TextView(this).apply {
+            text = "⋮"; textSize = 26f; setTextColor(gold)
+            setPadding(dp(16), dp(8), dp(16), dp(8))
+            setOnClickListener { showMenu(this) }
+        }
+        topBar.addView(menuBtn, android.widget.FrameLayout.LayoutParams(-2, -2, android.view.Gravity.END or android.view.Gravity.CENTER_VERTICAL))
+        root.addView(topBar, ViewGroup.LayoutParams(-1, -2))
 
         log = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -110,10 +119,10 @@ class MainActivity : AppCompatActivity() {
         val clear = Button(this).apply { text = "🗑"; setOnClickListener { log.removeAllViews(); history.setLength(0) } }
         row.addView(mic, LinearLayout.LayoutParams(dp(52), dp(48)).apply { leftMargin = dp(6) })
         row.addView(Button(this).apply { text = "📷"; setOnClickListener { pickPhoto.launch("image/*") } }, LinearLayout.LayoutParams(dp(44), dp(48)).apply { leftMargin = dp(6) })
-        row.addView(clear, LinearLayout.LayoutParams(dp(52), dp(48)).apply { leftMargin = dp(6) })
         row.addView(send, LinearLayout.LayoutParams(dp(56), dp(48)).apply { leftMargin = dp(8) })
         root.addView(row, ViewGroup.LayoutParams(-1, -2))
         setContentView(root)
+        loadSession(SessionStore.current(this))
     }
 
     private fun bubble(text: String, mine: Boolean): TextView {
@@ -217,6 +226,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun onSend() {
+        val sid = SessionStore.current(this)
         val q = input.text.toString().trim()
         val m = llm ?: return
         if (q.isEmpty()) return
@@ -227,7 +237,7 @@ class MainActivity : AppCompatActivity() {
         history.append("<start_of_turn>user\n").append(q).append("<end_of_turn>\n<start_of_turn>model\n")
         val prompt = "<start_of_turn>user\nТы Джарвис, домашний помощник. Пользователя зовут $userName. Отвечай только на русском языке, коротко и по-доброму." + MemoryStore.recall(this, q) + "<end_of_turn>\n" + history.toString().takeLast(3000)
         thread {
-            val ans = try { m.generateResponse(prompt).trim() } catch (e: Throwable) { "Ошибка: ${e.message}" }
+            val ans = try { synchronized(llmLock) { m.generateResponse(prompt) }.trim() } catch (e: Throwable) { "Ошибка: ${e.message}" }
             history.append(ans).append("<end_of_turn>\n")
             MemoryStore.save(this, q, ans)
             ui.post {
@@ -236,6 +246,16 @@ class MainActivity : AppCompatActivity() {
                 send.isEnabled = true
                 scroll.post { scroll.fullScroll(ScrollView.FOCUS_DOWN) }
             }
+        SessionStore.addMessage(this, sid, q, ans)
+        try {
+            if (SessionStore.needsTitle(this, sid)) {
+                val tp = "<start_of_turn>user\nНазови тему вопроса двумя-четырьмя словами, без кавычек и точки: " + q + "<end_of_turn>\n<start_of_turn>model\n"
+                var t = (synchronized(llmLock) { m.generateResponse(tp) } ?: "").trim().lines().first().trim().trim('"', '«', '»', '.')
+                if (t.isEmpty() || t.startsWith("Ошибка")) t = q.trim().take(30)
+                SessionStore.setTitle(this, sid, t.take(40), false)
+                ui.post { refreshTitle() }
+            }
+        } catch (e: Throwable) {}
         }
     }
 
@@ -267,6 +287,76 @@ class MainActivity : AppCompatActivity() {
             }
         }.start()
     }
+
+        private val llmLock = Any()
+    private var headerView: TextView? = null
+
+    private fun refreshTitle() {
+        headerView?.text = "ДЖАРВИС · " + SessionStore.title(this, SessionStore.current(this))
+    }
+
+    private fun loadSession(id: String) {
+        log.removeAllViews()
+        history.setLength(0)
+        for ((q, a) in SessionStore.messages(this, id)) {
+            bubble(q, true)
+            bubble(a, false)
+            history.append("<start_of_turn>user\n").append(q).append("<end_of_turn>\n<start_of_turn>model\n").append(a).append("<end_of_turn>\n")
+        }
+        refreshTitle()
+    }
+
+    private fun showMenu(anchor: android.view.View) {
+        val m = android.widget.PopupMenu(this, anchor)
+        m.menu.add(0, 1, 0, "Новая сессия")
+        m.menu.add(0, 2, 1, "Сессии")
+        m.menu.add(0, 3, 2, "Переименовать")
+        m.menu.add(0, 4, 3, "🗑 Удалить переписку")
+        m.setOnMenuItemClickListener { item ->
+            when (item.itemId) {
+                1 -> { SessionStore.create(this); loadSession(SessionStore.current(this)) }
+                2 -> showSessions()
+                3 -> renameDialog()
+                4 -> deleteDialog()
+            }
+            true
+        }
+        m.show()
+    }
+
+    private fun showSessions() {
+        val l = SessionStore.list(this)
+        val names = l.map { it.title }.toTypedArray()
+        android.app.AlertDialog.Builder(this).setTitle("Сессии")
+            .setItems(names) { _, i ->
+                SessionStore.setCurrent(this, l[i].id)
+                loadSession(l[i].id)
+            }.show()
+    }
+
+    private fun renameDialog() {
+        val id = SessionStore.current(this)
+        val et = EditText(this)
+        et.setText(SessionStore.title(this, id))
+        android.app.AlertDialog.Builder(this).setTitle("Название сессии").setView(et)
+            .setPositiveButton("OK") { _, _ ->
+                val t = et.text.toString().trim()
+                if (t.isNotEmpty()) {
+                    SessionStore.setTitle(this, id, t.take(40), true)
+                    refreshTitle()
+                }
+            }.setNegativeButton("Отмена", null).show()
+    }
+
+    private fun deleteDialog() {
+        android.app.AlertDialog.Builder(this).setTitle("Удаление")
+            .setMessage("Вы точно хотите удалить переписку?")
+            .setPositiveButton("Да") { _, _ ->
+                SessionStore.delete(this, SessionStore.current(this))
+                loadSession(SessionStore.current(this))
+            }.setNegativeButton("Нет", null).show()
+    }
+
 
     override fun onDestroy() {
         llm?.close()
