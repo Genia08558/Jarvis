@@ -253,7 +253,7 @@ class MainActivity : AppCompatActivity() {
                 while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 3000) sample *= 2
                 val opts = android.graphics.BitmapFactory.Options().apply { inSampleSize = sample }
                 val bmp = contentResolver.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it, null, opts) } ?: throw Exception("фото не открылось")
-                val result = Sharpener.sharpen(bmp, 0.8f)
+                val result = Sharpener.sharpen(bmp)
                 val values = android.content.ContentValues().apply {
                     put(android.provider.MediaStore.Images.Media.DISPLAY_NAME, "jarvis_" + System.currentTimeMillis() + ".jpg")
                     put(android.provider.MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
