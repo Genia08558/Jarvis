@@ -49,15 +49,6 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        Thread.setDefaultUncaughtExceptionHandler { _, e ->
-            try { java.io.File(filesDir, "crash.txt").writeText(android.util.Log.getStackTraceString(e)) } catch (_: Throwable) {}
-            android.os.Process.killProcess(android.os.Process.myPid())
-        }
-        java.io.File(filesDir, "crash.txt").takeIf { it.exists() }?.let { cf ->
-            val t = cf.readText().take(1500)
-            cf.delete()
-            android.app.AlertDialog.Builder(this).setTitle("Сбой").setMessage(t).setPositiveButton("OK", null).show()
-        }
         voice = VoiceHelper(this, { t -> runOnUiThread { input.setText(t); onSend() } }, { m -> Toast.makeText(this, m, Toast.LENGTH_SHORT).show() })
         if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), 1)
         userName = getSharedPreferences("j", 0).getString("name", "") ?: ""
