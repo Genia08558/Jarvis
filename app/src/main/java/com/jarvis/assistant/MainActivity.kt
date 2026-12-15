@@ -109,6 +109,7 @@ class MainActivity : AppCompatActivity() {
         val mic = Button(this).apply { text = "🎤"; setOnClickListener { voice.listen() } }
         val clear = Button(this).apply { text = "🗑"; setOnClickListener { log.removeAllViews(); history.setLength(0) } }
         row.addView(mic, LinearLayout.LayoutParams(dp(52), dp(48)).apply { leftMargin = dp(6) })
+        row.addView(Button(this).apply { text = "📷"; setOnClickListener { pickPhoto.launch("image/*") } }, LinearLayout.LayoutParams(dp(44), dp(48)).apply { leftMargin = dp(6) })
         row.addView(clear, LinearLayout.LayoutParams(dp(52), dp(48)).apply { leftMargin = dp(6) })
         row.addView(send, LinearLayout.LayoutParams(dp(56), dp(48)).apply { leftMargin = dp(8) })
         root.addView(row, ViewGroup.LayoutParams(-1, -2))
@@ -236,6 +237,35 @@ class MainActivity : AppCompatActivity() {
                 scroll.post { scroll.fullScroll(ScrollView.FOCUS_DOWN) }
             }
         }
+    }
+
+        private val pickPhoto = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.GetContent()) { uri: android.net.Uri? ->
+        if (uri != null) processPhoto(uri)
+    }
+
+    private fun processPhoto(uri: android.net.Uri) {
+        android.widget.Toast.makeText(this, "Улучшаю фото...", android.widget.Toast.LENGTH_SHORT).show()
+        Thread {
+            try {
+                val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                contentResolver.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it, null, bounds) }
+                var sample = 1
+                while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 3000) sample *= 2
+                val opts = android.graphics.BitmapFactory.Options().apply { inSampleSize = sample }
+                val bmp = contentResolver.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it, null, opts) } ?: throw Exception("фото не открылось")
+                val result = Sharpener.sharpen(bmp, 0.8f)
+                val values = android.content.ContentValues().apply {
+                    put(android.provider.MediaStore.Images.Media.DISPLAY_NAME, "jarvis_" + System.currentTimeMillis() + ".jpg")
+                    put(android.provider.MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+                    if (android.os.Build.VERSION.SDK_INT >= 29) put(android.provider.MediaStore.Images.Media.RELATIVE_PATH, "Pictures/Jarvis")
+                }
+                val dest = contentResolver.insert(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: throw Exception("не удалось сохранить")
+                contentResolver.openOutputStream(dest)?.use { result.compress(android.graphics.Bitmap.CompressFormat.JPEG, 95, it) }
+                runOnUiThread { android.widget.Toast.makeText(this, "Готово: Pictures/Jarvis", android.widget.Toast.LENGTH_LONG).show() }
+            } catch (e: Throwable) {
+                runOnUiThread { android.widget.Toast.makeText(this, "Ошибка: " + e.message, android.widget.Toast.LENGTH_LONG).show() }
+            }
+        }.start()
     }
 
     override fun onDestroy() {
