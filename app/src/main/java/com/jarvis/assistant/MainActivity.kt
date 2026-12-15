@@ -224,10 +224,11 @@ class MainActivity : AppCompatActivity() {
         val wait = bubble("...", false)
         send.isEnabled = false
         history.append("<start_of_turn>user\n").append(q).append("<end_of_turn>\n<start_of_turn>model\n")
-        val prompt = "<start_of_turn>user\nТы Джарвис, домашний помощник. Пользователя зовут $userName. Отвечай только на русском языке, коротко и по-доброму.<end_of_turn>\n" + history.toString().takeLast(3000)
+        val prompt = "<start_of_turn>user\nТы Джарвис, домашний помощник. Пользователя зовут $userName. Отвечай только на русском языке, коротко и по-доброму." + MemoryStore.recall(this, q) + "<end_of_turn>\n" + history.toString().takeLast(3000)
         thread {
             val ans = try { m.generateResponse(prompt).trim() } catch (e: Throwable) { "Ошибка: ${e.message}" }
             history.append(ans).append("<end_of_turn>\n")
+            MemoryStore.save(this, q, ans)
             ui.post {
                 wait.text = ans
                     voice.speak(ans)
