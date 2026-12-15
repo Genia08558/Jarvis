@@ -230,6 +230,7 @@ class MainActivity : AppCompatActivity() {
             history.append(ans).append("<end_of_turn>\n")
             ui.post {
                 wait.text = ans
+                    voice.speak(ans)
                 send.isEnabled = true
                 scroll.post { scroll.fullScroll(ScrollView.FOCUS_DOWN) }
             }
