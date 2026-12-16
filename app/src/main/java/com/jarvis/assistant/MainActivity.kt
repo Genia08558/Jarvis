@@ -73,7 +73,16 @@ class MainActivity : AppCompatActivity() {
                 intArrayOf(Color.parseColor("#13294D"), Color.parseColor("#3A2A4D"), Color.parseColor("#6B3A4D"))
             )
         }
-        root.addView(header, ViewGroup.LayoutParams(-1, -2))
+        header.setOnClickListener { sess?.open() }
+        val topBar = android.widget.FrameLayout(this)
+        topBar.addView(header, android.widget.FrameLayout.LayoutParams(-1, -2))
+        val menuBtn = TextView(this).apply {
+            text = "⋮"; textSize = 26f; setTextColor(gold)
+            setPadding(dp(16), dp(8), dp(16), dp(8))
+            setOnClickListener { sess?.menu(this) }
+        }
+        topBar.addView(menuBtn, android.widget.FrameLayout.LayoutParams(-2, -2, android.view.Gravity.END or android.view.Gravity.CENTER_VERTICAL))
+        root.addView(topBar, ViewGroup.LayoutParams(-1, -2))
 
         log = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -110,10 +119,12 @@ class MainActivity : AppCompatActivity() {
         val clear = Button(this).apply { text = "🗑"; setOnClickListener { log.removeAllViews(); history.setLength(0) } }
         row.addView(mic, LinearLayout.LayoutParams(dp(52), dp(48)).apply { leftMargin = dp(6) })
         row.addView(Button(this).apply { text = "📷"; setOnClickListener { pickPhoto.launch("image/*") } }, LinearLayout.LayoutParams(dp(44), dp(48)).apply { leftMargin = dp(6) })
-        row.addView(clear, LinearLayout.LayoutParams(dp(52), dp(48)).apply { leftMargin = dp(6) })
         row.addView(send, LinearLayout.LayoutParams(dp(56), dp(48)).apply { leftMargin = dp(8) })
         root.addView(row, ViewGroup.LayoutParams(-1, -2))
-        setContentView(root)
+        sess = try { SessionUI(this) { id -> loadSession(id) } } catch (e: Throwable) { null }
+        val content: android.view.View = try { sess?.wrap(root) ?: root } catch (e: Throwable) { root }
+        setContentView(content)
+        try { loadSession(SessionStore.current(this)) } catch (e: Throwable) { android.widget.Toast.makeText(this, "Сессии: " + e.message, android.widget.Toast.LENGTH_LONG).show() }
     }
 
     private fun bubble(text: String, mine: Boolean): TextView {
@@ -217,6 +228,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun onSend() {
+        val sid = SessionStore.current(this)
         val q = input.text.toString().trim()
         val m = llm ?: return
         if (q.isEmpty()) return
@@ -227,8 +239,20 @@ class MainActivity : AppCompatActivity() {
         history.append("<start_of_turn>user\n").append(q).append("<end_of_turn>\n<start_of_turn>model\n")
         val prompt = "<start_of_turn>user\nТы Джарвис, домашний помощник. Пользователя зовут $userName. Отвечай только на русском языке, коротко и по-доброму." + MemoryStore.recall(this, q) + "<end_of_turn>\n" + history.toString().takeLast(3000)
         thread {
-            val ans = try { m.generateResponse(prompt).trim() } catch (e: Throwable) { "Ошибка: ${e.message}" }
+            val ans = try { synchronized(llmLock) { m.generateResponse(prompt) }.trim() } catch (e: Throwable) { "Ошибка: ${e.message}" }
             history.append(ans).append("<end_of_turn>\n")
+            try { SessionStore.addMessage(this, sid, q, ans) } catch (e: Throwable) {}
+            Thread {
+                        try {
+                            if (SessionStore.needsTitle(this, sid)) {
+                                val tp = "<start_of_turn>user\nНазови тему вопроса двумя-четырьмя словами, без кавычек и точки: " + q + "<end_of_turn>\n<start_of_turn>model\n"
+                                var t = synchronized(llmLock) { m.generateResponse(tp) }.trim().lines().first().trim().trim('"', '«', '»', '.')
+                                if (t.isEmpty() || t.startsWith("Ошибка")) t = q.trim().take(30)
+                                SessionStore.setTitle(this, sid, t.take(40), false)
+                                runOnUiThread { sess?.refresh() }
+                            }
+                        } catch (e: Throwable) {}
+                    }.start()
             MemoryStore.save(this, q, ans)
             ui.post {
                 wait.text = ans
@@ -266,6 +290,19 @@ class MainActivity : AppCompatActivity() {
                 runOnUiThread { android.widget.Toast.makeText(this, "Ошибка: " + e.message, android.widget.Toast.LENGTH_LONG).show() }
             }
         }.start()
+    }
+
+        private var sess: SessionUI? = null
+    private val llmLock = Any()
+
+    private fun loadSession(id: String) {
+        log.removeAllViews()
+        history.setLength(0)
+        for ((q, a) in SessionStore.messages(this, id)) {
+            bubble(q, true)
+            bubble(a, false)
+            history.append("<start_of_turn>user\n").append(q).append("<end_of_turn>\n<start_of_turn>model\n").append(a).append("<end_of_turn>\n")
+        }
     }
 
     override fun onDestroy() {

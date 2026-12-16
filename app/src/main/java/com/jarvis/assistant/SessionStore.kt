@@ -36,7 +36,7 @@ object SessionStore {
     }
 
     fun create(c: Context): S {
-        val s = S(System.currentTimeMillis().toString(), DEFAULT, true)
+        val s = S(System.currentTimeMillis().toString(), "Сессия " + (list(c).size + 1), true)
         val l = list(c)
         l.add(0, s)
         saveList(c, l)
@@ -65,7 +65,7 @@ object SessionStore {
 
     fun needsTitle(c: Context, id: String): Boolean {
         val s = list(c).firstOrNull { it.id == id }
-        return s != null && s.auto && s.title == DEFAULT
+        return s != null && s.auto && s.title.startsWith("Сессия ")
     }
 
     fun setTitle(c: Context, id: String, t: String, manual: Boolean) {
