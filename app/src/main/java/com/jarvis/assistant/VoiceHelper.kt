@@ -25,8 +25,13 @@ class VoiceHelper(
         }
     }
 
+    fun clean(t: String): String =
+        t.replace(Regex("[\\p{So}\\p{Sk}\\p{Cs}\\u200D\\uFE0F*#_`~]"), "")
+            .replace(Regex("\\s+"), " ")
+            .trim()
+
     fun speak(text: String) {
-        tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "jarvis")
+        tts?.speak(clean(text), TextToSpeech.QUEUE_FLUSH, null, "jarvis")
     }
 
     fun stopSpeaking() {
