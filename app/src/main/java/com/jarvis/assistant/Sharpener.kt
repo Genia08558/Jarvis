@@ -7,6 +7,7 @@ import kotlin.math.max
 import kotlin.math.min
 
 object Sharpener {
+    var lastAuto = 1f
     private fun lum(c: Int): Float =
         0.299f * Color.red(c) + 0.587f * Color.green(c) + 0.114f * Color.blue(c)
 
@@ -53,13 +54,14 @@ object Sharpener {
                 i += 7
             }
             val detail = (sum / max(n, 1)).toFloat()
-            amount = (1.8f - detail * 0.25f).coerceIn(0.4f, 1.5f)
+            amount = (3.2f - detail * 0.4f).coerceIn(0.5f, 2.8f)
         }
 
+        lastAuto = amount
         for (i in px.indices) {
             var d = lum(px[i]) - blur[i]
             if (abs(d) < 2f) d *= 0.3f
-            d = (d * amount).coerceIn(-40f, 40f)
+            d = (d * amount).coerceIn(-60f, 60f)
             val c = px[i]
             px[i] = Color.rgb(
                 (Color.red(c) + d).toInt().coerceIn(0, 255),

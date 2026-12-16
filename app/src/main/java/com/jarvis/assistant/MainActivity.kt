@@ -118,7 +118,7 @@ class MainActivity : AppCompatActivity() {
         val mic = Button(this).apply { text = "🎤"; setOnClickListener { voice.listen() } }
         val clear = Button(this).apply { text = "🗑"; setOnClickListener { log.removeAllViews(); history.setLength(0) } }
         row.addView(mic, LinearLayout.LayoutParams(dp(52), dp(48)).apply { leftMargin = dp(6) })
-        row.addView(Button(this).apply { text = "📷"; setOnClickListener { pickPhoto.launch("image/*") } }, LinearLayout.LayoutParams(dp(44), dp(48)).apply { leftMargin = dp(6) })
+        row.addView(Button(this).apply { text = "📷"; setOnClickListener { photoChoice() } }, LinearLayout.LayoutParams(dp(44), dp(48)).apply { leftMargin = dp(6) })
         row.addView(send, LinearLayout.LayoutParams(dp(56), dp(48)).apply { leftMargin = dp(8) })
         root.addView(row, ViewGroup.LayoutParams(-1, -2))
         sess = try { SessionUI(this) { id -> loadSession(id) } } catch (e: Throwable) { null }
@@ -264,7 +264,7 @@ class MainActivity : AppCompatActivity() {
     }
 
         private val pickPhoto = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.GetContent()) { uri: android.net.Uri? ->
-        if (uri != null) processPhoto(uri)
+        if (uri != null) photoChat.process(uri)
     }
 
     private fun processPhoto(uri: android.net.Uri) {
@@ -303,6 +303,21 @@ class MainActivity : AppCompatActivity() {
             bubble(a, false)
             history.append("<start_of_turn>user\n").append(q).append("<end_of_turn>\n<start_of_turn>model\n").append(a).append("<end_of_turn>\n")
         }
+    }
+
+        private val photoChat by lazy { PhotoChat(this, log, scroll) }
+    private var camUri: android.net.Uri? = null
+    private val takePhoto = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.TakePicture()) { ok ->
+        val u = camUri
+        if (ok && u != null) photoChat.process(u)
+    }
+
+    private fun photoChoice() {
+        photoChat.choose({
+            val u = photoChat.newCameraUri()
+            if (u != null) { camUri = u; takePhoto.launch(u) }
+            else android.widget.Toast.makeText(this, "Камера недоступна", android.widget.Toast.LENGTH_SHORT).show()
+        }, { pickPhoto.launch("image/*") })
     }
 
     override fun onDestroy() {
