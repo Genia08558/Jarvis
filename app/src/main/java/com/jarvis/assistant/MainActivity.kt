@@ -49,11 +49,19 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        voice = VoiceHelper(this, { t -> runOnUiThread { input.setText(t); onSend() } }, { m -> Toast.makeText(this, m, Toast.LENGTH_SHORT).show() })
-        if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), 1)
-        userName = getSharedPreferences("j", 0).getString("name", "") ?: ""
-        buildUi()
-        if (userName.isEmpty()) askName() else start()
+        try {
+            voice = VoiceHelper(this, { t -> runOnUiThread { input.setText(t); onSend() } }, { m -> Toast.makeText(this, m, Toast.LENGTH_SHORT).show() })
+            if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), 1)
+            userName = getSharedPreferences("j", 0).getString("name", "") ?: ""
+            buildUi()
+            if (userName.isEmpty()) askName() else start()
+        } catch (e: Throwable) {
+            android.app.AlertDialog.Builder(this)
+                .setTitle("Сбой")
+                .setMessage(android.util.Log.getStackTraceString(e).take(2500))
+                .setPositiveButton("OK", null)
+                .show()
+        }
     }
 
     private fun buildUi() {
