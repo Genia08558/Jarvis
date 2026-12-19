@@ -21,8 +21,11 @@ class OrbView(ctx: Context) : View(ctx) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private var angle = 0f
     private var pulse = 0f
+    private var running = false
+    fun start() { running = true; invalidate() }
 
     init {
+        setLayerType(LAYER_TYPE_SOFTWARE, null)
         val ga = (PI * (3.0 - sqrt(5.0))).toFloat()
         for (i in 0 until n) {
             val y = 1f - 2f * (i + 0.5f) / n
@@ -51,6 +54,6 @@ class OrbView(ctx: Context) : View(ctx) {
             paint.color = Color.argb((50 + 190 * d).toInt(), 80, (170 + 85 * d).toInt(), 255)
             c.drawCircle(cx + x * rad * k, cy + ys[i] * rad * k, 1.4f + 2.6f * d, paint)
         }
-        postInvalidateOnAnimation()
+        if (running) postInvalidateOnAnimation()
     }
 }

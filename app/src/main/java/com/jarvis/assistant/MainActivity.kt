@@ -230,6 +230,7 @@ class MainActivity : AppCompatActivity() {
                 ui.post {
                     log.removeView(status)
                     bubble(greeting(), false)
+                    orb?.start()
                     send.isEnabled = true
                 }
             } catch (e: Throwable) {
