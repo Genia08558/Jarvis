@@ -27,7 +27,7 @@ object MemoryStore {
         val qw = words(query)
         if (qw.isEmpty()) return ""
         val found = f.readText().split(SEP)
-            .filter { it.isNotBlank() }
+            .filter { it.isNotBlank() && it.substringAfter("Ответ:", "").isNotBlank() }
             .reversed()
             .map { it to words(it).count { w -> w in qw } }
             .filter { it.second > 0 }

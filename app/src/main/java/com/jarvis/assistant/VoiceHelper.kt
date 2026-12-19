@@ -21,8 +21,6 @@ class VoiceHelper(
         tts = TextToSpeech(context) { status ->
             if (status == TextToSpeech.SUCCESS) {
                 tts?.language = Locale("ru", "RU")
-                tts?.setPitch(0.8f)
-                tts?.setSpeechRate(0.95f)
             }
         }
     }

@@ -32,6 +32,7 @@ class MainActivity : AppCompatActivity() {
     private var userName = ""
     private lateinit var voice: VoiceHelper
     private var orb: OrbView? = null
+    private var ctxTokens = 1024
 
     private val gold = Color.parseColor("#F2C14E")
     private val navy = Color.parseColor("#000000")
@@ -53,6 +54,10 @@ class MainActivity : AppCompatActivity() {
         voice = VoiceHelper(this, { t -> runOnUiThread { input.setText(t); onSend() } }, { m -> Toast.makeText(this, m, Toast.LENGTH_SHORT).show() })
         if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), 1)
         userName = getSharedPreferences("j", 0).getString("name", "") ?: ""
+        if (!getSharedPreferences("j", 0).getBoolean("memfix1", false)) {
+            MemoryStore.clear(this)
+            getSharedPreferences("j", 0).edit().putBoolean("memfix1", true).apply()
+        }
         buildUi()
         if (userName.isEmpty()) askName() else start()
     }
@@ -214,11 +219,21 @@ class MainActivity : AppCompatActivity() {
         val status = bubble("Загружаю модель в память...", false)
         thread {
             try {
-                val opts = LlmInference.LlmInferenceOptions.builder()
-                    .setModelPath(f.absolutePath)
-                    .setMaxTokens(1024)
-                    .build()
-                llm = LlmInference.createFromOptions(this, opts)
+                var made: LlmInference? = null
+                for (n in intArrayOf(2048, 1024)) {
+                    try {
+                        val opts = LlmInference.LlmInferenceOptions.builder()
+                            .setModelPath(f.absolutePath)
+                            .setMaxTokens(n)
+                            .build()
+                        made = LlmInference.createFromOptions(this, opts)
+                        ctxTokens = n
+                        break
+                    } catch (e: Throwable) {
+                        if (n == 1024) throw e
+                    }
+                }
+                llm = made
                 ui.post {
                     log.removeView(status)
                     bubble(greeting(), false)
@@ -240,11 +255,14 @@ class MainActivity : AppCompatActivity() {
         val wait = bubble("...", false)
         orbMode(3)
         send.isEnabled = false
+        val mark = history.length
         history.append("<start_of_turn>user\n").append(q).append("<end_of_turn>\n<start_of_turn>model\n")
-        val prompt = "<start_of_turn>user\nТы Джарвис, вежливый, спокойный и слегка ироничный ИИ-дворецкий. Обращайся к пользователю по имени ($userName) или «сэр». Отвечай только на русском языке, коротко, одним-двумя предложениями, без смайликов." + MemoryStore.recall(this, q) + "<end_of_turn>\n" + history.toString().takeLast(3000)
+        val prompt = buildPrompt(m, q)
         thread {
-            val ans = try { synchronized(llmLock) { m.generateResponse(prompt) }.trim() } catch (e: Throwable) { "Ошибка: ${e.message}" }
-            history.append(ans).append("<end_of_turn>\n")
+            val raw = try { synchronized(llmLock) { m.generateResponse(prompt) }.trim() } catch (e: Throwable) { "Ошибка: ${e.message}" }
+            val ok = raw.isNotBlank() && !raw.startsWith("Ошибка")
+            val ans = if (raw.isBlank()) "Прошу прощения, не получилось ответить. Повторите, пожалуйста." else raw
+            if (ok) history.append(ans).append("<end_of_turn>\n") else history.setLength(minOf(mark, history.length))
             try { SessionStore.addMessage(this, sid, q, ans) } catch (e: Throwable) {}
             Thread {
                         try {
@@ -257,7 +275,7 @@ class MainActivity : AppCompatActivity() {
                             }
                         } catch (e: Throwable) {}
                     }.start()
-            MemoryStore.save(this, q, ans)
+            if (ok) MemoryStore.save(this, q, ans)
             ui.post {
                 wait.text = ans
                     voice.speak(ans); orbMode(2); ui.postDelayed({ orbMode(0) }, maxOf(1500L, ans.length * 65L))
@@ -306,6 +324,20 @@ class MainActivity : AppCompatActivity() {
             bubble(q, true)
             bubble(a, false)
             history.append("<start_of_turn>user\n").append(q).append("<end_of_turn>\n<start_of_turn>model\n").append(a).append("<end_of_turn>\n")
+        }
+    }
+
+    private fun buildPrompt(m: LlmInference, q: String): String {
+        val head = "<start_of_turn>user\nТы Джарвис, вежливый и спокойный ИИ-дворецкий. Обращайся к пользователю по имени ($userName) или «сэр». Всегда отвечай по существу и никогда не отказывайся говорить. Отвечай только на русском языке, по существу: обычно два-четыре предложения, на сложные вопросы подробнее, без смайликов." + MemoryStore.recall(this, q, 2, 500) + "<end_of_turn>\n"
+        val marker = "<start_of_turn>user\n"
+        var h = history.toString()
+        while (true) {
+            val p = head + h
+            val fits = try { m.sizeInTokens(p) <= ctxTokens - 450 } catch (e: Throwable) { p.length <= (ctxTokens - 450) * 2 }
+            if (fits) return p
+            val i = h.indexOf(marker, 1)
+            if (i < 0) return p
+            h = h.substring(i)
         }
     }
 
