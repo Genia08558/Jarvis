@@ -34,8 +34,8 @@ class MainActivity : AppCompatActivity() {
     private var orb: OrbView? = null
 
     private val gold = Color.parseColor("#F2C14E")
-    private val navy = Color.parseColor("#0B1A33")
-    private val panel = Color.parseColor("#13294D")
+    private val navy = Color.parseColor("#000000")
+    private val panel = Color.parseColor("#111111")
     private val blue = Color.parseColor("#2B5EA8")
     private val softRed = Color.parseColor("#E0707A")
 
@@ -50,19 +50,11 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        try {
-            voice = VoiceHelper(this, { t -> runOnUiThread { input.setText(t); onSend() } }, { m -> Toast.makeText(this, m, Toast.LENGTH_SHORT).show() })
-            if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), 1)
-            userName = getSharedPreferences("j", 0).getString("name", "") ?: ""
-            buildUi()
-            if (userName.isEmpty()) askName() else start()
-        } catch (e: Throwable) {
-            android.app.AlertDialog.Builder(this)
-                .setTitle("Сбой")
-                .setMessage(android.util.Log.getStackTraceString(e).take(2500))
-                .setPositiveButton("OK", null)
-                .show()
-        }
+        voice = VoiceHelper(this, { t -> runOnUiThread { input.setText(t); onSend() } }, { m -> Toast.makeText(this, m, Toast.LENGTH_SHORT).show() })
+        if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), 1)
+        userName = getSharedPreferences("j", 0).getString("name", "") ?: ""
+        buildUi()
+        if (userName.isEmpty()) askName() else start()
     }
 
     private fun buildUi() {
@@ -79,7 +71,7 @@ class MainActivity : AppCompatActivity() {
             setPadding(dp(18), dp(16), dp(18), dp(16))
             background = GradientDrawable(
                 GradientDrawable.Orientation.LEFT_RIGHT,
-                intArrayOf(Color.parseColor("#13294D"), Color.parseColor("#3A2A4D"), Color.parseColor("#6B3A4D"))
+                intArrayOf(Color.parseColor("#111111"), Color.parseColor("#0A0A0A"), Color.parseColor("#141414"))
             )
         }
         header.setOnClickListener { sess?.open() }
@@ -92,7 +84,7 @@ class MainActivity : AppCompatActivity() {
         }
         topBar.addView(menuBtn, android.widget.FrameLayout.LayoutParams(-2, -2, android.view.Gravity.END or android.view.Gravity.CENTER_VERTICAL))
         root.addView(topBar, ViewGroup.LayoutParams(-1, -2))
-        orb = OrbView(this)
+        orb = OrbView(this).apply { visibility = android.view.View.GONE }
         root.addView(orb, LinearLayout.LayoutParams(-1, dp(150)))
 
         log = LinearLayout(this).apply {
@@ -126,10 +118,10 @@ class MainActivity : AppCompatActivity() {
             setOnClickListener { onSend() }
         }
         row.addView(input, LinearLayout.LayoutParams(0, -2, 1f))
-        val mic = Button(this).apply { text = "🎤"; setOnClickListener { orb?.mode = 1; ui.postDelayed({ orb?.mode = 0 }, 7000); voice.listen() } }
+        val mic = Button(this).apply { text = "🎤"; setOnClickListener { voice.listen() } }
         val clear = Button(this).apply { text = "🗑"; setOnClickListener { log.removeAllViews(); history.setLength(0) } }
         row.addView(mic, LinearLayout.LayoutParams(dp(52), dp(48)).apply { leftMargin = dp(6) })
-        row.addView(Button(this).apply { text = "📷"; setOnClickListener { photoChoice() } }, LinearLayout.LayoutParams(dp(44), dp(48)).apply { leftMargin = dp(6) })
+        row.addView(Button(this).apply { text = "📷"; setOnClickListener { pickPhoto.launch("image/*") } }, LinearLayout.LayoutParams(dp(44), dp(48)).apply { leftMargin = dp(6) })
         row.addView(send, LinearLayout.LayoutParams(dp(56), dp(48)).apply { leftMargin = dp(8) })
         root.addView(row, ViewGroup.LayoutParams(-1, -2))
         sess = try { SessionUI(this) { id -> loadSession(id) } } catch (e: Throwable) { null }
@@ -230,7 +222,6 @@ class MainActivity : AppCompatActivity() {
                 ui.post {
                     log.removeView(status)
                     bubble(greeting(), false)
-                    orb?.start()
                     send.isEnabled = true
                 }
             } catch (e: Throwable) {
@@ -242,25 +233,24 @@ class MainActivity : AppCompatActivity() {
     private fun onSend() {
         val sid = SessionStore.current(this)
         val q = input.text.toString().trim()
-        if (q.isEmpty()) return
-        if (tryMessage(q)) return
         val m = llm ?: return
+        if (q.isEmpty()) return
         input.setText("")
         bubble(q, true)
         val wait = bubble("...", false)
-        orb?.mode = 3
+        orbMode(3)
         send.isEnabled = false
         history.append("<start_of_turn>user\n").append(q).append("<end_of_turn>\n<start_of_turn>model\n")
-        val prompt = "<start_of_turn>user\nТы Джарвис, вежливый, спокойный и слегка ироничный ИИ-дворецкий. Обращайся к пользователю по имени ($userName) или «сэр». Отвечай только на русском языке, коротко, одним-двумя предложениями, без смайликов." + MemoryStore.recall(this, q) + "<end_of_turn>\n" + trimHistory()
+        val prompt = "<start_of_turn>user\nТы Джарвис, вежливый, спокойный и слегка ироничный ИИ-дворецкий. Обращайся к пользователю по имени ($userName) или «сэр». Отвечай только на русском языке, коротко, одним-двумя предложениями, без смайликов." + MemoryStore.recall(this, q) + "<end_of_turn>\n" + history.toString().takeLast(3000)
         thread {
-            val ans = try { synchronized(llmLock) { gen(m, prompt) }.trim() } catch (e: Throwable) { "Ошибка: ${e.message}" }
+            val ans = try { synchronized(llmLock) { m.generateResponse(prompt) }.trim() } catch (e: Throwable) { "Ошибка: ${e.message}" }
             history.append(ans).append("<end_of_turn>\n")
             try { SessionStore.addMessage(this, sid, q, ans) } catch (e: Throwable) {}
             Thread {
                         try {
                             if (SessionStore.needsTitle(this, sid)) {
                                 val tp = "<start_of_turn>user\nНазови тему вопроса двумя-четырьмя словами, без кавычек и точки: " + q + "<end_of_turn>\n<start_of_turn>model\n"
-                                var t = synchronized(llmLock) { gen(m, tp) }.trim().lines().first().trim().trim('"', '«', '»', '.')
+                                var t = synchronized(llmLock) { m.generateResponse(tp) }.trim().lines().first().trim().trim('"', '«', '»', '.')
                                 if (t.isEmpty() || t.startsWith("Ошибка")) t = q.trim().take(30)
                                 SessionStore.setTitle(this, sid, t.take(40), false)
                                 runOnUiThread { sess?.refresh() }
@@ -270,7 +260,7 @@ class MainActivity : AppCompatActivity() {
             MemoryStore.save(this, q, ans)
             ui.post {
                 wait.text = ans
-                    voice.speak(ans); orb?.mode = 2; ui.postDelayed({ orb?.mode = 0 }, maxOf(1500L, ans.length * 65L))
+                    voice.speak(ans); orbMode(2); ui.postDelayed({ orbMode(0) }, maxOf(1500L, ans.length * 65L))
                 send.isEnabled = true
                 scroll.post { scroll.fullScroll(ScrollView.FOCUS_DOWN) }
             }
@@ -278,7 +268,7 @@ class MainActivity : AppCompatActivity() {
     }
 
         private val pickPhoto = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.GetContent()) { uri: android.net.Uri? ->
-        if (uri != null) photoChat.process(uri)
+        if (uri != null) processPhoto(uri)
     }
 
     private fun processPhoto(uri: android.net.Uri) {
@@ -319,51 +309,11 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-        private val photoChat by lazy { PhotoChat(this, log, scroll) }
-    private var camUri: android.net.Uri? = null
-    private val takePhoto = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.TakePicture()) { ok ->
-        val u = camUri
-        if (ok && u != null) photoChat.process(u)
-    }
-
-    private fun photoChoice() {
-        photoChat.choose({
-            val u = photoChat.newCameraUri()
-            if (u != null) { camUri = u; takePhoto.launch(u) }
-            else android.widget.Toast.makeText(this, "Камера недоступна", android.widget.Toast.LENGTH_SHORT).show()
-        }, { pickPhoto.launch("image/*") })
-    }
-
-    private fun gen(m: LlmInference, p: String): String {
-        val so = com.google.mediapipe.tasks.genai.llminference.LlmInferenceSession.LlmInferenceSessionOptions.builder()
-            .setTopK(40).setTemperature(0.7f).setTopP(0.95f)
-            .setRandomSeed((System.currentTimeMillis() % 100000).toInt())
-            .build()
-        val s = com.google.mediapipe.tasks.genai.llminference.LlmInferenceSession.createFromOptions(m, so)
-        try {
-            s.addQueryChunk(p)
-            return s.generateResponse()
-        } finally {
-            s.close()
-        }
-    }
-
-    private fun trimHistory(): String {
-        val s = history.toString()
-        if (s.length <= 1200) return s
-        val marker = "<start_of_turn>user\n"
-        val i = s.indexOf(marker, s.length - 1200)
-        return s.substring(if (i >= 0) i else maxOf(s.lastIndexOf(marker), 0))
-    }
-
-    private fun tryMessage(q: String): Boolean {
-        val r = Messenger.parse(q) ?: return false
-        input.setText("")
-        bubble(q, true)
-        val msg = Messenger.compose(this, r.first, r.second)
-        bubble(msg, false)
-        voice.speak(msg)
-        return true
+    private fun orbMode(m: Int) {
+        val o = orb ?: return
+        o.mode = m
+        if (m == 0) o.visibility = android.view.View.GONE
+        else { o.visibility = android.view.View.VISIBLE; o.start() }
     }
 
     override fun onDestroy() {

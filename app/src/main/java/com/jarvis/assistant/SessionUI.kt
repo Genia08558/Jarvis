@@ -51,7 +51,7 @@ class SessionUI(private val act: Activity, private val onSwitch: (String) -> Uni
         val w = dp(280)
         val p = LinearLayout(act).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.parseColor("#0D2040"))
+            setBackgroundColor(Color.parseColor("#0A0A0A"))
             setPadding(dp(16), dp(40), dp(16), dp(16))
             translationX = -w.toFloat()
             isClickable = true

@@ -12,8 +12,8 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 class OrbView(ctx: Context) : View(ctx) {
-    // mode: 0 покой, 1 слушает, 2 говорит, 3 думает
-    var mode = 0
+    // mode: 2 говорит, 3 думает
+    var mode = 3
     private val n = 260
     private val xs = FloatArray(n)
     private val ys = FloatArray(n)
@@ -21,8 +21,6 @@ class OrbView(ctx: Context) : View(ctx) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private var angle = 0f
     private var pulse = 0f
-    private var running = false
-    fun start() { running = true; invalidate() }
 
     init {
         setLayerType(LAYER_TYPE_SOFTWARE, null)
@@ -37,14 +35,15 @@ class OrbView(ctx: Context) : View(ctx) {
         }
     }
 
+    fun start() { invalidate() }
+
     override fun onDraw(c: Canvas) {
         val cx = width / 2f
         val cy = height / 2f
         val rad = min(width, height) * 0.42f
-        angle += when (mode) { 1 -> 0.035f; 2 -> 0.025f; 3 -> 0.07f; else -> 0.01f }
+        angle += if (mode == 3) 0.07f else 0.025f
         pulse += 0.09f
-        val amp = when (mode) { 2 -> 0.12f; 1 -> 0.08f; 3 -> 0.05f; else -> 0.03f }
-        val k = 1f + amp * sin(pulse)
+        val k = 1f + (if (mode == 2) 0.12f else 0.05f) * sin(pulse)
         val ca = cos(angle)
         val sa = sin(angle)
         for (i in 0 until n) {
@@ -54,6 +53,6 @@ class OrbView(ctx: Context) : View(ctx) {
             paint.color = Color.argb((50 + 190 * d).toInt(), 80, (170 + 85 * d).toInt(), 255)
             c.drawCircle(cx + x * rad * k, cy + ys[i] * rad * k, 1.4f + 2.6f * d, paint)
         }
-        if (running) postInvalidateOnAnimation()
+        postInvalidateOnAnimation()
     }
 }
