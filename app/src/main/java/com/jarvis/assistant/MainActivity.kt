@@ -31,6 +31,7 @@ class MainActivity : AppCompatActivity() {
     private val history = StringBuilder()
     private var userName = ""
     private lateinit var voice: VoiceHelper
+    private var orb: OrbView? = null
 
     private val gold = Color.parseColor("#F2C14E")
     private val navy = Color.parseColor("#0B1A33")
@@ -91,6 +92,8 @@ class MainActivity : AppCompatActivity() {
         }
         topBar.addView(menuBtn, android.widget.FrameLayout.LayoutParams(-2, -2, android.view.Gravity.END or android.view.Gravity.CENTER_VERTICAL))
         root.addView(topBar, ViewGroup.LayoutParams(-1, -2))
+        orb = OrbView(this)
+        root.addView(orb, LinearLayout.LayoutParams(-1, dp(150)))
 
         log = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -123,7 +126,7 @@ class MainActivity : AppCompatActivity() {
             setOnClickListener { onSend() }
         }
         row.addView(input, LinearLayout.LayoutParams(0, -2, 1f))
-        val mic = Button(this).apply { text = "🎤"; setOnClickListener { voice.listen() } }
+        val mic = Button(this).apply { text = "🎤"; setOnClickListener { orb?.mode = 1; ui.postDelayed({ orb?.mode = 0 }, 7000); voice.listen() } }
         val clear = Button(this).apply { text = "🗑"; setOnClickListener { log.removeAllViews(); history.setLength(0) } }
         row.addView(mic, LinearLayout.LayoutParams(dp(52), dp(48)).apply { leftMargin = dp(6) })
         row.addView(Button(this).apply { text = "📷"; setOnClickListener { photoChoice() } }, LinearLayout.LayoutParams(dp(44), dp(48)).apply { leftMargin = dp(6) })
@@ -171,7 +174,7 @@ class MainActivity : AppCompatActivity() {
     private fun greeting(): String {
         val h = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
         val g = when { h < 5 -> "Доброй ночи"; h < 12 -> "Доброе утро"; h < 18 -> "Добрый день"; else -> "Добрый вечер" }
-        return "$g, $userName! Чем могу помочь?"
+        return "$g, $userName. Джарвис к вашим услугам."
     }
 
     private fun start() {
@@ -244,9 +247,10 @@ class MainActivity : AppCompatActivity() {
         input.setText("")
         bubble(q, true)
         val wait = bubble("...", false)
+        orb?.mode = 3
         send.isEnabled = false
         history.append("<start_of_turn>user\n").append(q).append("<end_of_turn>\n<start_of_turn>model\n")
-        val prompt = "<start_of_turn>user\nТы Джарвис, домашний помощник. Пользователя зовут $userName. Отвечай только на русском языке, коротко и по-доброму." + MemoryStore.recall(this, q) + "<end_of_turn>\n" + trimHistory()
+        val prompt = "<start_of_turn>user\nТы Джарвис, вежливый, спокойный и слегка ироничный ИИ-дворецкий. Обращайся к пользователю по имени ($userName) или «сэр». Отвечай только на русском языке, коротко, одним-двумя предложениями, без смайликов." + MemoryStore.recall(this, q) + "<end_of_turn>\n" + trimHistory()
         thread {
             val ans = try { synchronized(llmLock) { gen(m, prompt) }.trim() } catch (e: Throwable) { "Ошибка: ${e.message}" }
             history.append(ans).append("<end_of_turn>\n")
@@ -265,7 +269,7 @@ class MainActivity : AppCompatActivity() {
             MemoryStore.save(this, q, ans)
             ui.post {
                 wait.text = ans
-                    voice.speak(ans)
+                    voice.speak(ans); orb?.mode = 2; ui.postDelayed({ orb?.mode = 0 }, maxOf(1500L, ans.length * 65L))
                 send.isEnabled = true
                 scroll.post { scroll.fullScroll(ScrollView.FOCUS_DOWN) }
             }
