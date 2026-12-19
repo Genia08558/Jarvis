@@ -238,23 +238,24 @@ class MainActivity : AppCompatActivity() {
     private fun onSend() {
         val sid = SessionStore.current(this)
         val q = input.text.toString().trim()
-        val m = llm ?: return
         if (q.isEmpty()) return
+        if (tryMessage(q)) return
+        val m = llm ?: return
         input.setText("")
         bubble(q, true)
         val wait = bubble("...", false)
         send.isEnabled = false
         history.append("<start_of_turn>user\n").append(q).append("<end_of_turn>\n<start_of_turn>model\n")
-        val prompt = "<start_of_turn>user\nТы Джарвис, домашний помощник. Пользователя зовут $userName. Отвечай только на русском языке, коротко и по-доброму." + MemoryStore.recall(this, q) + "<end_of_turn>\n" + history.toString().takeLast(3000)
+        val prompt = "<start_of_turn>user\nТы Джарвис, домашний помощник. Пользователя зовут $userName. Отвечай только на русском языке, коротко и по-доброму." + MemoryStore.recall(this, q) + "<end_of_turn>\n" + trimHistory()
         thread {
-            val ans = try { synchronized(llmLock) { m.generateResponse(prompt) }.trim() } catch (e: Throwable) { "Ошибка: ${e.message}" }
+            val ans = try { synchronized(llmLock) { gen(m, prompt) }.trim() } catch (e: Throwable) { "Ошибка: ${e.message}" }
             history.append(ans).append("<end_of_turn>\n")
             try { SessionStore.addMessage(this, sid, q, ans) } catch (e: Throwable) {}
             Thread {
                         try {
                             if (SessionStore.needsTitle(this, sid)) {
                                 val tp = "<start_of_turn>user\nНазови тему вопроса двумя-четырьмя словами, без кавычек и точки: " + q + "<end_of_turn>\n<start_of_turn>model\n"
-                                var t = synchronized(llmLock) { m.generateResponse(tp) }.trim().lines().first().trim().trim('"', '«', '»', '.')
+                                var t = synchronized(llmLock) { gen(m, tp) }.trim().lines().first().trim().trim('"', '«', '»', '.')
                                 if (t.isEmpty() || t.startsWith("Ошибка")) t = q.trim().take(30)
                                 SessionStore.setTitle(this, sid, t.take(40), false)
                                 runOnUiThread { sess?.refresh() }
@@ -326,6 +327,38 @@ class MainActivity : AppCompatActivity() {
             if (u != null) { camUri = u; takePhoto.launch(u) }
             else android.widget.Toast.makeText(this, "Камера недоступна", android.widget.Toast.LENGTH_SHORT).show()
         }, { pickPhoto.launch("image/*") })
+    }
+
+    private fun gen(m: LlmInference, p: String): String {
+        val so = com.google.mediapipe.tasks.genai.llminference.LlmInferenceSession.LlmInferenceSessionOptions.builder()
+            .setTopK(40).setTemperature(0.7f).setTopP(0.95f)
+            .setRandomSeed((System.currentTimeMillis() % 100000).toInt())
+            .build()
+        val s = com.google.mediapipe.tasks.genai.llminference.LlmInferenceSession.createFromOptions(m, so)
+        try {
+            s.addQueryChunk(p)
+            return s.generateResponse()
+        } finally {
+            s.close()
+        }
+    }
+
+    private fun trimHistory(): String {
+        val s = history.toString()
+        if (s.length <= 1200) return s
+        val marker = "<start_of_turn>user\n"
+        val i = s.indexOf(marker, s.length - 1200)
+        return s.substring(if (i >= 0) i else maxOf(s.lastIndexOf(marker), 0))
+    }
+
+    private fun tryMessage(q: String): Boolean {
+        val r = Messenger.parse(q) ?: return false
+        input.setText("")
+        bubble(q, true)
+        val msg = Messenger.compose(this, r.first, r.second)
+        bubble(msg, false)
+        voice.speak(msg)
+        return true
     }
 
     override fun onDestroy() {
