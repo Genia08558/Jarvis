@@ -54,8 +54,8 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        voice = VoiceHelper(this, { t -> runOnUiThread { input.setText(t); onSend() } }, { m -> if (handsFree) { if (!m.startsWith("Распознавание")) ui.postDelayed({ if (handsFree) voice.listen() }, 1200) } else Toast.makeText(this, m, Toast.LENGTH_SHORT).show() })
-        voice.onSpeechDone = { if (handsFree) voice.listen() }
+        voice = VoiceHelper(this, { t -> runOnUiThread { onHeardText(t) } }, { m -> if (handsFree) { if (!m.startsWith("Распознавание")) relisten(900) } else Toast.makeText(this, m, Toast.LENGTH_SHORT).show() })
+        voice.onSpeechDone = { busyUntil = 0L; awakeUntil = System.currentTimeMillis() + 15000; if (hfActive()) voice.listen() }
         if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), 1)
         userName = getSharedPreferences("j", 0).getString("name", "") ?: ""
         if (!getSharedPreferences("j", 0).getBoolean("memfix1", false)) {
@@ -139,7 +139,16 @@ class MainActivity : AppCompatActivity() {
                 handsFree = !handsFree
                 text = if (handsFree) "🔴" else "🎤"
                 statusTv?.text = if (handsFree) "Слушаю…" else "Готов к работе"
-                if (handsFree) voice.listen() else voice.stopListening()
+                if (handsFree) {
+                    JarvisService.stopReq = false
+                    awakeUntil = System.currentTimeMillis() + 15000
+                    if (android.os.Build.VERSION.SDK_INT >= 33) requestPermissions(arrayOf("android.permission.POST_NOTIFICATIONS"), 3)
+                    try { this@MainActivity.startForegroundService(android.content.Intent(this@MainActivity, JarvisService::class.java)) } catch (e: Throwable) {}
+                    voice.listen()
+                } else {
+                    try { this@MainActivity.stopService(android.content.Intent(this@MainActivity, JarvisService::class.java)) } catch (e: Throwable) {}
+                    voice.stopListening()
+                }
             }
         }
         micBtn = mic
@@ -377,13 +386,42 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onStop() {
-        handsFree = false
-        micBtn?.text = "🎤"
-        try { voice.stopListening() } catch (e: Throwable) {}
         super.onStop()
     }
 
+    private var awakeUntil = 0L
+    private var busyUntil = 0L
+
+    private fun hfActive(): Boolean {
+        if (handsFree && JarvisService.stopReq) {
+            handsFree = false
+            ui.post { micBtn?.text = "🎤"; statusTv?.text = "Готов к работе" }
+        }
+        return handsFree
+    }
+
+    private fun relisten(delay: Long) {
+        ui.postDelayed({
+            if (!hfActive()) return@postDelayed
+            if (System.currentTimeMillis() < busyUntil) relisten(2000) else voice.listen()
+        }, delay)
+    }
+
+    private fun onHeardText(t: String) {
+        if (!hfActive()) { input.setText(t); onSend(); return }
+        val now = System.currentTimeMillis()
+        val m = Regex("(?:джарвис|джарвиз|джервис|жарвис|ярвис|джарви)[,!. ]*(.*)").find(t.lowercase())
+        val rest = if (m != null) m.groupValues[1].trim() else if (now < awakeUntil) t.trim() else null
+        if (rest == null) { relisten(300); return }
+        if (rest.isEmpty()) { busyUntil = now + 30000; voice.speak("Слушаю, $userName."); return }
+        busyUntil = now + 90000
+        input.setText(rest)
+        onSend()
+    }
+
     override fun onDestroy() {
+        handsFree = false
+        try { stopService(android.content.Intent(this, JarvisService::class.java)) } catch (e: Throwable) {}
         llm?.close()
         voice.release()
         super.onDestroy()
