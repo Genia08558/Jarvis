@@ -32,13 +32,16 @@ class MainActivity : AppCompatActivity() {
     private var userName = ""
     private lateinit var voice: VoiceHelper
     private var orb: OrbView? = null
+    private var handsFree = false
+    private var statusTv: TextView? = null
+    private var micBtn: Button? = null
     private var ctxTokens = 1024
 
-    private val gold = Color.parseColor("#F2C14E")
+    private val gold = Color.parseColor("#5CE1FF")
     private val navy = Color.parseColor("#000000")
     private val panel = Color.parseColor("#111111")
     private val blue = Color.parseColor("#2B5EA8")
-    private val softRed = Color.parseColor("#E0707A")
+    private val softRed = Color.parseColor("#1F8FB5")
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
@@ -51,12 +54,17 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        voice = VoiceHelper(this, { t -> runOnUiThread { input.setText(t); onSend() } }, { m -> Toast.makeText(this, m, Toast.LENGTH_SHORT).show() })
+        voice = VoiceHelper(this, { t -> runOnUiThread { input.setText(t); onSend() } }, { m -> if (handsFree) { if (!m.startsWith("Распознавание")) ui.postDelayed({ if (handsFree) voice.listen() }, 1200) } else Toast.makeText(this, m, Toast.LENGTH_SHORT).show() })
+        voice.onSpeechDone = { if (handsFree) voice.listen() }
         if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), 1)
         userName = getSharedPreferences("j", 0).getString("name", "") ?: ""
         if (!getSharedPreferences("j", 0).getBoolean("memfix1", false)) {
             MemoryStore.clear(this)
             getSharedPreferences("j", 0).edit().putBoolean("memfix1", true).apply()
+        }
+        if (!getSharedPreferences("j", 0).getBoolean("memfix2", false)) {
+            MemoryStore.clear(this)
+            getSharedPreferences("j", 0).edit().putBoolean("memfix2", true).apply()
         }
         buildUi()
         if (userName.isEmpty()) askName() else start()
@@ -99,6 +107,8 @@ class MainActivity : AppCompatActivity() {
         scroll = ScrollView(this).apply { addView(log) }
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
 
+        statusTv = TextView(this).apply { text = "Готов к работе"; setTextColor(Color.parseColor("#5CE1FF")); textSize = 13f; gravity = Gravity.CENTER; setPadding(0, dp(4), 0, dp(2)) }
+        root.addView(statusTv, ViewGroup.LayoutParams(-1, -2))
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             setPadding(dp(10), dp(8), dp(10), dp(10))
@@ -107,7 +117,7 @@ class MainActivity : AppCompatActivity() {
             hint = "Напиши Джарвису..."
             setHintTextColor(Color.parseColor("#8FA3C4"))
             setTextColor(Color.WHITE)
-            background = bg(panel, 22, Color.parseColor("#2A4A7C"))
+            background = bg(panel, 22, Color.parseColor("#1F6F86"))
             setPadding(dp(16), dp(12), dp(16), dp(12))
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
             maxLines = 4
@@ -123,7 +133,16 @@ class MainActivity : AppCompatActivity() {
             setOnClickListener { onSend() }
         }
         row.addView(input, LinearLayout.LayoutParams(0, -2, 1f))
-        val mic = Button(this).apply { text = "🎤"; setOnClickListener { voice.listen() } }
+        val mic = Button(this).apply {
+            text = "🎤"
+            setOnClickListener {
+                handsFree = !handsFree
+                text = if (handsFree) "🔴" else "🎤"
+                statusTv?.text = if (handsFree) "Слушаю…" else "Готов к работе"
+                if (handsFree) voice.listen() else voice.stopListening()
+            }
+        }
+        micBtn = mic
         val clear = Button(this).apply { text = "🗑"; setOnClickListener { log.removeAllViews(); history.setLength(0) } }
         row.addView(mic, LinearLayout.LayoutParams(dp(52), dp(48)).apply { leftMargin = dp(6) })
         row.addView(Button(this).apply { text = "📷"; setOnClickListener { pickPhoto.launch("image/*") } }, LinearLayout.LayoutParams(dp(44), dp(48)).apply { leftMargin = dp(6) })
@@ -141,7 +160,7 @@ class MainActivity : AppCompatActivity() {
             setTextColor(Color.WHITE)
             textSize = 16f
             setPadding(dp(14), dp(10), dp(14), dp(10))
-            background = if (mine) bg(blue) else bg(panel, 16, Color.parseColor("#8A7430"))
+            background = if (mine) bg(Color.parseColor("#0B2E3B"), 16, Color.parseColor("#2A7A94")) else bg(panel, 16, Color.parseColor("#1F6F86"))
         }
         val lp = LinearLayout.LayoutParams(-2, -2).apply {
             topMargin = dp(5); bottomMargin = dp(5)
@@ -248,8 +267,16 @@ class MainActivity : AppCompatActivity() {
     private fun onSend() {
         val sid = SessionStore.current(this)
         val q = input.text.toString().trim()
-        val m = llm ?: return
         if (q.isEmpty()) return
+        if (Commands.handle(this, q, userName) { r ->
+                ui.post {
+                    bubble(r, false)
+                    voice.speak(r); orbMode(2); ui.postDelayed({ orbMode(0) }, maxOf(1500L, r.length * 65L))
+                    try { SessionStore.addMessage(this, sid, q, r) } catch (e: Throwable) {}
+                    scroll.post { scroll.fullScroll(ScrollView.FOCUS_DOWN) }
+                }
+            }) { input.setText(""); bubble(q, true); return }
+        val m = llm ?: return
         input.setText("")
         bubble(q, true)
         val wait = bubble("...", false)
@@ -268,7 +295,7 @@ class MainActivity : AppCompatActivity() {
                         try {
                             if (SessionStore.needsTitle(this, sid)) {
                                 val tp = "<start_of_turn>user\nНазови тему вопроса двумя-четырьмя словами, без кавычек и точки: " + q + "<end_of_turn>\n<start_of_turn>model\n"
-                                var t = synchronized(llmLock) { m.generateResponse(tp) }.trim().lines().first().trim().trim('"', '«', '»', '.')
+                                var t = q.trim().take(30)
                                 if (t.isEmpty() || t.startsWith("Ошибка")) t = q.trim().take(30)
                                 SessionStore.setTitle(this, sid, t.take(40), false)
                                 runOnUiThread { sess?.refresh() }
@@ -328,12 +355,12 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun buildPrompt(m: LlmInference, q: String): String {
-        val head = "<start_of_turn>user\nТы Джарвис, вежливый и спокойный ИИ-дворецкий. Обращайся к пользователю по имени ($userName) или «сэр». Всегда отвечай по существу и никогда не отказывайся говорить. Отвечай только на русском языке, по существу: обычно два-четыре предложения, на сложные вопросы подробнее, без смайликов." + MemoryStore.recall(this, q, 2, 500) + "<end_of_turn>\n"
+        val head = "<start_of_turn>user\nТы — Джарвис, личный ИИ-дворецкий. Тебя зовут Джарвис, это твоё единственное имя. Ты вежливый, спокойный и остроумный: иногда уместно шутишь сухим британским юмором, как Джарвис в фильмах про Железного человека. Пользователя зовут $userName, обращайся к нему по имени. Говори по-русски, ясно и по делу, без воды: обычно два-четыре предложения, а если вопрос сложный или просят подробно — отвечай развёрнуто и полно. Если просят код, пиши его полностью в блоке кода. Не выдумывай факты, а если не знаешь — честно скажи об этом. Без смайликов." + MemoryStore.recall(this, q, 2, 500) + "<end_of_turn>\n<start_of_turn>model\nПонял. Джарвис к вашим услугам.<end_of_turn>\n"
         val marker = "<start_of_turn>user\n"
         var h = history.toString()
         while (true) {
             val p = head + h
-            val fits = try { m.sizeInTokens(p) <= ctxTokens - 450 } catch (e: Throwable) { p.length <= (ctxTokens - 450) * 2 }
+            val fits = try { m.sizeInTokens(p) <= ctxTokens - 800 } catch (e: Throwable) { p.length <= (ctxTokens - 800) * 2 }
             if (fits) return p
             val i = h.indexOf(marker, 1)
             if (i < 0) return p
@@ -344,8 +371,16 @@ class MainActivity : AppCompatActivity() {
     private fun orbMode(m: Int) {
         val o = orb ?: return
         o.mode = m
+        statusTv?.text = when (m) { 3 -> "Думаю…"; 2 -> "Говорю…"; else -> if (handsFree) "Слушаю…" else "Готов к работе" }
         if (m == 0) o.visibility = android.view.View.GONE
         else { o.visibility = android.view.View.VISIBLE; o.start() }
+    }
+
+    override fun onStop() {
+        handsFree = false
+        micBtn?.text = "🎤"
+        try { voice.stopListening() } catch (e: Throwable) {}
+        super.onStop()
     }
 
     override fun onDestroy() {

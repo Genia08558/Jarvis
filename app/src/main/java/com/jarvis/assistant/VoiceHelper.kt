@@ -3,10 +3,13 @@ package com.jarvis.assistant
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import java.util.Locale
 
 class VoiceHelper(
@@ -16,13 +19,48 @@ class VoiceHelper(
 ) {
     private var tts: TextToSpeech? = null
     private var recognizer: SpeechRecognizer? = null
+    private val main = Handler(Looper.getMainLooper())
+    @Volatile private var ready = false
+    @Volatile private var started = false
+    private var pending: String? = null
+    private var lastText = ""
+    private var fellBack = false
+    private var seq = 0
+    var onSpeechDone: (() -> Unit)? = null
 
-    init {
-        tts = TextToSpeech(context) { status ->
-            if (status == TextToSpeech.SUCCESS) {
-                tts?.language = Locale("ru", "RU")
+    init { initTts(null) }
+
+    private fun initTts(engine: String?) {
+        ready = false
+        try { tts?.shutdown() } catch (e: Throwable) {}
+        val l = TextToSpeech.OnInitListener { status ->
+            main.post {
+                val t = tts
+                if (status != TextToSpeech.SUCCESS || t == null) { fallback(); return@post }
+                val r = t.setLanguage(Locale("ru", "RU"))
+                if (r == TextToSpeech.LANG_MISSING_DATA || r == TextToSpeech.LANG_NOT_SUPPORTED) { fallback(); return@post }
+                if (fellBack) t.setPitch(0.8f)
+                t.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                    override fun onStart(id: String?) { started = true }
+                    override fun onDone(id: String?) { main.post { onSpeechDone?.invoke() } }
+                    override fun onError(id: String?) { main.post { fallback() } }
+                })
+                ready = true
+                pending?.let { pending = null; speak(it) }
             }
         }
+        tts = try {
+            if (engine == null) TextToSpeech(context, l) else TextToSpeech(context, l, engine)
+        } catch (e: Throwable) { null }
+        if (tts == null) fallback()
+    }
+
+    private fun fallback() {
+        if (fellBack) return
+        fellBack = true
+        pending = lastText
+        android.widget.Toast.makeText(context, "Голос: переключаюсь на Google", android.widget.Toast.LENGTH_SHORT).show()
+        initTts("com.google.android.tts")
     }
 
     fun clean(t: String): String =
@@ -31,10 +69,19 @@ class VoiceHelper(
             .trim()
 
     fun speak(text: String) {
-        tts?.speak(clean(text), TextToSpeech.QUEUE_FLUSH, null, "jarvis")
+        val c = clean(text)
+        if (c.isEmpty()) return
+        lastText = c
+        val t = tts
+        if (t == null || !ready) { pending = c; return }
+        started = false
+        val my = ++seq
+        t.speak(c, TextToSpeech.QUEUE_FLUSH, null, "jarvis")
+        main.postDelayed({ if (my == seq && !started && !fellBack) fallback() }, 8000)
     }
 
     fun stopSpeaking() {
+        seq++
         tts?.stop()
     }
 
@@ -69,6 +116,8 @@ class VoiceHelper(
         }
         recognizer?.startListening(intent)
     }
+
+    fun stopListening() { try { recognizer?.cancel() } catch (e: Throwable) {} }
 
     fun release() {
         tts?.shutdown()

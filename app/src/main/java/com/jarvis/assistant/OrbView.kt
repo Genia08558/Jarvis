@@ -20,6 +20,7 @@ class OrbView(ctx: Context) : View(ctx) {
     private val zs = FloatArray(n)
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private var angle = 0f
+    private val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 2f }
     private var pulse = 0f
 
     init {
@@ -46,6 +47,10 @@ class OrbView(ctx: Context) : View(ctx) {
         val k = 1f + (if (mode == 2) 0.12f else 0.05f) * sin(pulse)
         val ca = cos(angle)
         val sa = sin(angle)
+        ring.color = Color.argb(70, 92, 225, 255)
+        c.drawCircle(cx, cy, rad * 1.18f * (1f + 0.02f * sin(pulse)), ring)
+        ring.color = Color.argb(35, 92, 225, 255)
+        c.drawCircle(cx, cy, rad * 1.34f, ring)
         for (i in 0 until n) {
             val x = xs[i] * ca + zs[i] * sa
             val z = -xs[i] * sa + zs[i] * ca
