@@ -28,7 +28,7 @@ class VoiceHelper(
     private var seq = 0
     var onSpeechDone: (() -> Unit)? = null
 
-    init { initTts(null) }
+    fun start() { if (tts == null) initTts(null) }
 
     private fun initTts(engine: String?) {
         ready = false

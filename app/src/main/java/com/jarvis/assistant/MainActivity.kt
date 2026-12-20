@@ -54,6 +54,11 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val oldH = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { th, e ->
+            try { java.io.File(filesDir, "crash.txt").writeText(e.stackTraceToString().take(1500)) } catch (x: Throwable) {}
+            oldH?.uncaughtException(th, e)
+        }
         voice = VoiceHelper(this, { t -> runOnUiThread { onHeardText(t) } }, { m -> if (handsFree) { if (!m.startsWith("Распознавание")) relisten(900) } else Toast.makeText(this, m, Toast.LENGTH_SHORT).show() })
         voice.onSpeechDone = { busyUntil = 0L; awakeUntil = System.currentTimeMillis() + 15000; if (hfActive()) voice.listen() }
         if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), 1)
@@ -67,6 +72,11 @@ class MainActivity : AppCompatActivity() {
             getSharedPreferences("j", 0).edit().putBoolean("memfix2", true).apply()
         }
         buildUi()
+        ui.postDelayed({ voice.start() }, 90000)
+        try {
+            val cf = java.io.File(filesDir, "crash.txt")
+            if (cf.exists()) { val cm = cf.readText(); cf.delete(); bubble("Прошлый сбой:\n" + cm, false) }
+        } catch (e: Throwable) {}
         if (userName.isEmpty()) askName() else start()
     }
 
@@ -247,23 +257,28 @@ class MainActivity : AppCompatActivity() {
         val status = bubble("Загружаю модель в память...", false)
         thread {
             try {
-                var made: LlmInference? = null
-                for (n in intArrayOf(2048, 1024)) {
-                    try {
-                        val opts = LlmInference.LlmInferenceOptions.builder()
-                            .setModelPath(f.absolutePath)
-                            .setMaxTokens(n)
-                            .build()
-                        made = LlmInference.createFromOptions(this, opts)
-                        ctxTokens = n
-                        break
-                    } catch (e: Throwable) {
-                        if (n == 1024) throw e
-                    }
+                val sp = getSharedPreferences("j", 0)
+                val crashes = sp.getInt("lcrash", 0)
+                if (crashes >= 3) {
+                    f.delete()
+                    sp.edit().putInt("lcrash", 0).commit()
+                    ui.post { status.text = "Файл модели, похоже, повреждён. Я его удалил. Перезапустите приложение, и модель скачается заново." }
+                    return@thread
                 }
+                val n = intArrayOf(2048, 1024, 512)[crashes]
+                sp.edit().putInt("lcrash", crashes + 1).commit()
+                val opts = LlmInference.LlmInferenceOptions.builder()
+                    .setModelPath(f.absolutePath)
+                    .setMaxTokens(n)
+                    .setPreferredBackend(LlmInference.Backend.CPU)
+                    .build()
+                val made = LlmInference.createFromOptions(this, opts)
+                ctxTokens = n
+                sp.edit().putInt("lcrash", 0).commit()
                 llm = made
                 ui.post {
                     log.removeView(status)
+                    voice.start()
                     bubble(greeting(), false)
                     send.isEnabled = true
                 }
