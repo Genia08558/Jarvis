@@ -27,6 +27,13 @@ object MemoryStore {
             .map { it.take(5) }
             .toSet()
 
+    /** Старые записи могли сохраниться вместе с зацикленным ответом: чистим ответ при чтении. */
+    private fun fix(block: String): String {
+        val i = block.indexOf("Ответ:")
+        if (i < 0) return block
+        return block.substring(0, i + 6) + " " + AntiLoop.clean(block.substring(i + 6).trim())
+    }
+
     fun recall(c: Context, query: String, limit: Int = 3, maxChars: Int = 900): String {
         val f = file(c)
         if (!f.exists()) return ""
@@ -45,7 +52,7 @@ object MemoryStore {
             val d = "Дата: " + day(off)
             val dayBlocks = blocks.filter { it.trim().startsWith(d) }.takeLast(6)
             if (dayBlocks.isEmpty()) return ""
-            return (" Вот о чём говорили в тот день:\n" + dayBlocks.joinToString("\n---\n") { it.trim() }).take(minOf(maxChars * 2, 1100))
+            return (" Вот о чём говорили в тот день:\n" + dayBlocks.joinToString("\n---\n") { fix(it.trim()) }).take(minOf(maxChars * 2, 1100))
         }
         val qw = words(query)
         if (qw.isEmpty()) return ""
@@ -55,7 +62,7 @@ object MemoryStore {
             .filter { it.second > 0 }
             .sortedByDescending { it.second }
             .take(limit)
-            .map { it.first.trim() }
+            .map { fix(it.first.trim()) }
         if (found.isEmpty()) return ""
         return (" Вспомни прошлые разговоры, если они помогают с вопросом:\n" +
             found.joinToString("\n---\n")).take(maxChars)

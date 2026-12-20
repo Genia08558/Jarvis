@@ -12,6 +12,7 @@ import android.view.ViewGroup
 import android.widget.*
 import androidx.appcompat.app.AppCompatActivity
 import com.google.mediapipe.tasks.genai.llminference.LlmInference
+import com.google.mediapipe.tasks.genai.llminference.LlmInferenceSession
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
@@ -314,7 +315,9 @@ class MainActivity : AppCompatActivity() {
         history.append("<start_of_turn>user\n").append(q).append("<end_of_turn>\n<start_of_turn>model\n")
         val prompt = buildPrompt(m, q)
         thread {
-            val raw = try { synchronized(llmLock) { m.generateResponse(prompt) }.trim() } catch (e: Throwable) { "Ошибка: ${e.message}" }
+            val raw0 = try { synchronized(llmLock) { generate(m, prompt) }.trim() } catch (e: Throwable) { "Ошибка: ${e.message}" }
+            // Режем зацикленный хвост до того, как ответ попадёт в историю, память, на экран и в озвучку
+            val raw = if (raw0.startsWith("Ошибка")) raw0 else AntiLoop.clean(raw0)
             val ok = raw.isNotBlank() && !raw.startsWith("Ошибка")
             val ans = if (raw.isBlank()) "Прошу прощения, не получилось ответить. Повторите, пожалуйста." else raw
             if (ok) history.append(ans).append("<end_of_turn>\n") else history.setLength(minOf(mark, history.length))
@@ -378,12 +381,29 @@ class MainActivity : AppCompatActivity() {
         for ((q, a) in SessionStore.messages(this, id)) {
             bubble(q, true)
             bubble(a, false)
-            history.append("<start_of_turn>user\n").append(q).append("<end_of_turn>\n<start_of_turn>model\n").append(a).append("<end_of_turn>\n")
+            history.append("<start_of_turn>user\n").append(q).append("<end_of_turn>\n<start_of_turn>model\n").append(AntiLoop.clean(a)).append("<end_of_turn>\n")
+        }
+    }
+
+    /** Каждый запрос — отдельная сессия: контекст мы собираем сами в buildPrompt(), копить его в сессии не нужно. */
+    private fun generate(m: LlmInference, prompt: String): String {
+        val so = LlmInferenceSession.LlmInferenceSessionOptions.builder()
+            .setTemperature(0.85f)
+            .setTopK(40)
+            .setTopP(0.95f)
+            .setRandomSeed((System.nanoTime() and 0x7fffffff).toInt())
+            .build()
+        val s = LlmInferenceSession.createFromOptions(m, so)
+        try {
+            s.addQueryChunk(prompt)
+            return s.generateResponse()
+        } finally {
+            try { s.close() } catch (e: Throwable) {}
         }
     }
 
     private fun buildPrompt(m: LlmInference, q: String): String {
-        val head = "<start_of_turn>user\nТы — Джарвис, личный ИИ-дворецкий. Тебя зовут Джарвис, это твоё единственное имя. Ты вежливый, спокойный и остроумный: иногда уместно шутишь сухим британским юмором, как Джарвис в фильмах про Железного человека. Пользователя зовут $userName, обращайся к нему по имени. Говори по-русски, ясно и по делу, без воды: обычно два-четыре предложения, а если вопрос сложный или просят подробно — отвечай развёрнуто и полно. Если просят код, пиши его полностью в блоке кода. Не выдумывай факты, а если не знаешь — честно скажи об этом. Без смайликов." + MemoryStore.recall(this, q, 2, 500) + "<end_of_turn>\n<start_of_turn>model\nПонял. Джарвис к вашим услугам.<end_of_turn>\n"
+        val head = "<start_of_turn>user\nТы — Джарвис, личный ИИ-дворецкий. Тебя зовут Джарвис, это твоё единственное имя. Ты вежливый, спокойный и остроумный: изредка, не в каждом ответе, добавляешь короткую сухую шутку. Никогда не повторяй одну и ту же фразу дважды. Пользователя зовут $userName, обращайся к нему по имени. Говори по-русски, ясно и по делу, без воды: обычно два-четыре предложения, а если вопрос сложный или просят подробно — отвечай развёрнуто и полно. Если просят код, пиши его полностью в блоке кода. Не выдумывай факты, а если не знаешь — честно скажи об этом. Без смайликов." + MemoryStore.recall(this, q, 2, 500) + "<end_of_turn>\n<start_of_turn>model\nПонял. Джарвис к вашим услугам.<end_of_turn>\n"
         val marker = "<start_of_turn>user\n"
         var h = history.toString()
         while (true) {
