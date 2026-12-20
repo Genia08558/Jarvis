@@ -11,6 +11,9 @@ import java.util.Date
 import java.util.Locale
 
 object Commands {
+    class Card(val title: String, val big: String, val sub: String, val series: List<Float>, val startHour: Int)
+    @Volatile var lastCard: Card? = null
+
     private val aliases = mapOf(
         "ютуб" to listOf("youtube"), "телеграм" to listOf("telegram"), "телеграмм" to listOf("telegram"),
         "ватсап" to listOf("whatsapp"), "вотсап" to listOf("whatsapp"), "вайбер" to listOf("viber"),
@@ -26,8 +29,24 @@ object Commands {
 
     fun handle(ctx: Context, q: String, userName: String, cb: (String) -> Unit): Boolean {
         val t = q.lowercase(Locale("ru")).replace(Regex("[?!.,]"), " ").replace(Regex("\\s+"), " ").trim()
+        lastCard = null
         if (Regex("как тебя зовут|твоё имя|твое имя|кто ты|как к тебе обращаться").containsMatchIn(t)) {
             cb("Меня зовут Джарвис. К вашим услугам, $userName."); return true
+        }
+        val tz = Regex("(?:время|который час|сколько времени)(?:\\s+сейчас)?\\s+(?:в|во)\\s+(.+)$").find(t)
+        if (tz != null) {
+            val where = tz.groupValues[1].trim()
+            val id = zoneFor(where)
+            if (id != null) { cb(timeReply(where, id)); return true }
+            Thread {
+                val r = try {
+                    val n = URLEncoder.encode(if (where.length > 5) where.dropLast(1) else where, "UTF-8")
+                    val g = JSONObject(get("https://geocoding-api.open-meteo.com/v1/search?name=$n&count=1&language=ru")).optJSONArray("results")
+                    if (g != null && g.length() > 0) timeReply(where, g.getJSONObject(0).getString("timezone")) else "Прошу прощения, не нашёл место «$where»."
+                } catch (e: Throwable) { "Прошу прощения, не удалось узнать время." }
+                cb(r)
+            }.start()
+            return true
         }
         if (Regex("который час|сколько времени|сколько сейчас времени|сколько время").containsMatchIn(t)) {
             cb("Сейчас " + SimpleDateFormat("HH:mm", Locale("ru")).format(Date()) + "."); return true
@@ -76,6 +95,8 @@ object Commands {
             val r = sms(ctx, sg.groupValues[1], sg.groupValues[2])
             if (r != null) { cb(r); return true }
         }
+        val ps = Regex("^(?:джарвис )?(?:скачай|установи|загрузи)\\s+(?:приложение\\s+)?(.+)$").find(t)
+        if (ps != null) { cb(store(ctx, ps.groupValues[1].trim())); return true }
         val m = Regex("^(?:джарвис )?(?:открой|запусти|включи|открыть|запустить)\\s+(?:приложение\\s+)?(.+)$").find(t)
         if (m != null) { cb(openApp(ctx, m.groupValues[1].trim())); return true }
         if (t.contains("погод")) {
@@ -173,15 +194,19 @@ object Commands {
     }
 
     private fun sms(ctx: Context, who: String, text: String): String? {
-        if (ctx.checkSelfPermission(android.Manifest.permission.READ_CONTACTS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
-            (ctx as? android.app.Activity)?.requestPermissions(arrayOf(android.Manifest.permission.READ_CONTACTS), 8)
-            return "Разрешите доступ к контактам, затем повторите команду."
+        val need = listOf(android.Manifest.permission.READ_CONTACTS, android.Manifest.permission.SEND_SMS)
+            .filter { ctx.checkSelfPermission(it) != android.content.pm.PackageManager.PERMISSION_GRANTED }
+        if (need.isNotEmpty()) {
+            (ctx as? android.app.Activity)?.requestPermissions(need.toTypedArray(), 8)
+            return "Разрешите доступ к контактам и сообщениям, затем повторите команду."
         }
         val c = findContact(ctx, who) ?: return null
-        val i = Intent(Intent.ACTION_SENDTO, android.net.Uri.parse("smsto:" + android.net.Uri.encode(c.second)))
-            .putExtra("sms_body", text.replaceFirstChar { it.uppercase() })
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        return try { ctx.startActivity(i); "Сообщение для " + c.first + " готово. Осталось нажать «Отправить»." } catch (e: Throwable) { "Прошу прощения, не удалось открыть сообщения." }
+        val body = text.replaceFirstChar { it.uppercase() }
+        return try {
+            val sm = android.telephony.SmsManager.getDefault()
+            sm.sendMultipartTextMessage(c.second, null, sm.divideMessage(body), null, null)
+            "Отправил сообщение для " + c.first + ": " + body
+        } catch (e: Throwable) { "Прошу прощения, не удалось отправить сообщение." }
     }
 
     private fun site(ctx: Context, what: String): String {
@@ -201,6 +226,46 @@ object Commands {
             ctx.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(u)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             if (host != null) "Открываю $host." else "Ищу: $what."
         } catch (e: Throwable) { "Прошу прощения, не удалось открыть сайт." }
+    }
+
+    private val zones = listOf(
+        "кита" to "Asia/Shanghai", "пекин" to "Asia/Shanghai", "япон" to "Asia/Tokyo", "токио" to "Asia/Tokyo",
+        "кентукки" to "America/Kentucky/Louisville", "нью-йорк" to "America/New_York", "нью йорк" to "America/New_York",
+        "лос-анджелес" to "America/Los_Angeles", "лос анджелес" to "America/Los_Angeles", "калифорни" to "America/Los_Angeles",
+        "флорид" to "America/New_York", "техас" to "America/Chicago", "чикаго" to "America/Chicago",
+        "сша" to "America/New_York", "америк" to "America/New_York", "канад" to "America/Toronto", "торонто" to "America/Toronto",
+        "лондон" to "Europe/London", "англи" to "Europe/London", "британи" to "Europe/London",
+        "москв" to "Europe/Moscow", "росси" to "Europe/Moscow", "киев" to "Europe/Kiev", "украин" to "Europe/Kiev",
+        "париж" to "Europe/Paris", "франци" to "Europe/Paris", "берлин" to "Europe/Berlin", "германи" to "Europe/Berlin",
+        "варшав" to "Europe/Warsaw", "польш" to "Europe/Warsaw", "турци" to "Europe/Istanbul", "стамбул" to "Europe/Istanbul",
+        "дубае" to "Asia/Dubai", "дубай" to "Asia/Dubai", "оаэ" to "Asia/Dubai", "инди" to "Asia/Kolkata", "дели" to "Asia/Kolkata",
+        "коре" to "Asia/Seoul", "сеул" to "Asia/Seoul", "австрали" to "Australia/Sydney", "сидне" to "Australia/Sydney",
+        "бразили" to "America/Sao_Paulo", "египт" to "Africa/Cairo"
+    )
+
+    private fun zoneFor(where: String): String? {
+        val w = where.lowercase()
+        return zones.firstOrNull { w.startsWith(it.first) }?.second
+    }
+
+    private fun timeReply(where: String, id: String): String {
+        val n = java.time.ZonedDateTime.now(java.time.ZoneId.of(id))
+        val hm = n.format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"))
+        val dw = n.format(java.time.format.DateTimeFormatter.ofPattern("EEEE", Locale("ru")))
+        return "В " + where.replaceFirstChar { it.uppercase() } + " сейчас " + hm + ", " + dw + "."
+    }
+
+    private fun store(ctx: Context, what: String): String {
+        val enc = URLEncoder.encode(what, "UTF-8")
+        return try {
+            ctx.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("market://search?q=$enc&c=apps")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            "Открываю Google Play: $what. Осталось нажать «Установить»."
+        } catch (e: Throwable) {
+            try {
+                ctx.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://play.google.com/store/search?q=$enc&c=apps")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                "Открываю Google Play: $what."
+            } catch (e2: Throwable) { "Прошу прощения, не удалось открыть магазин." }
+        }
     }
 
     private fun openApp(ctx: Context, name: String): String {
@@ -267,7 +332,7 @@ object Commands {
                 }
             } catch (e: Throwable) {}
         }
-        val j = JSONObject(get("https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m&daily=temperature_2m_max,temperature_2m_min,weather_code&forecast_days=2&wind_speed_unit=ms&timezone=auto"))
+        val j = JSONObject(get("https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m&hourly=temperature_2m&daily=temperature_2m_max,temperature_2m_min,weather_code&forecast_days=2&wind_speed_unit=ms&timezone=auto"))
         if (tomorrow) {
             val d = j.getJSONObject("daily")
             val hi = Math.round(d.getJSONArray("temperature_2m_max").getDouble(1)).toInt()
@@ -279,6 +344,14 @@ object Commands {
         val t = Math.round(c.getDouble("temperature_2m")).toInt()
         val f = Math.round(c.getDouble("apparent_temperature")).toInt()
         val wind = Math.round(c.getDouble("wind_speed_10m")).toInt()
+        try {
+            val hr = j.getJSONObject("hourly").getJSONArray("temperature_2m")
+            val h0 = c.getString("time").substring(11, 13).toInt()
+            val ser = (h0 until minOf(h0 + 24, hr.length())).map { hr.getDouble(it).toFloat() }
+            val ttl = place.removePrefix("городе ").let { if (it == "Киеве") "Киев" else it }
+            val sg = { v: Int -> (if (v > 0) "+" else "") + v + "°" }
+            lastCard = Card("Погода · " + ttl, sg(t), wmo(c.getInt("weather_code")) + " · ощущается " + sg(f) + " · ветер " + wind + " м/с", ser, h0)
+        } catch (e: Throwable) {}
         return "Сейчас в $place ${wmo(c.getInt("weather_code"))}, ${deg(t)}, ощущается как ${deg(f)}. Ветер $wind метров в секунду."
     }
 }

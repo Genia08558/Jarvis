@@ -280,6 +280,10 @@ class MainActivity : AppCompatActivity() {
         if (Commands.handle(this, q, userName) { r ->
                 ui.post {
                     bubble(r, false)
+                    Commands.lastCard?.let { cd ->
+                        log.addView(ChartView(this, cd), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(5); bottomMargin = dp(5); rightMargin = dp(24) })
+                        Commands.lastCard = null
+                    }
                     voice.speak(r); orbMode(2); ui.postDelayed({ orbMode(0) }, maxOf(1500L, r.length * 65L))
                     try { SessionStore.addMessage(this, sid, q, r) } catch (e: Throwable) {}
                     scroll.post { scroll.fullScroll(ScrollView.FOCUS_DOWN) }
