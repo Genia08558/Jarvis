@@ -13,6 +13,7 @@ import java.util.Locale
 object Commands {
     class Card(val title: String, val big: String, val sub: String, val series: List<Float>, val startHour: Int)
     @Volatile var lastCard: Card? = null
+    @Volatile var lastReply: String = ""
 
     private val aliases = mapOf(
         "ютуб" to listOf("youtube"), "телеграм" to listOf("telegram"), "телеграмм" to listOf("telegram"),
@@ -30,6 +31,9 @@ object Commands {
     fun handle(ctx: Context, q: String, userName: String, cb: (String) -> Unit): Boolean {
         val t = q.lowercase(Locale("ru")).replace(Regex("[?!.,]"), " ").replace(Regex("\\s+"), " ").trim()
         lastCard = null
+        if (Regex("прочитай (?:мне )?(?:своё|свое|последнее|прошлое|предыдущее) сообщение|повтори (?:что ты сказал|последнее|своё сообщение|свое сообщение|ещё раз)").containsMatchIn(t)) {
+            cb(if (lastReply.isBlank()) "Пока нечего повторять." else lastReply); return true
+        }
         if (Regex("как тебя зовут|твоё имя|твое имя|кто ты|как к тебе обращаться").containsMatchIn(t)) {
             cb("Меня зовут Джарвис. К вашим услугам, $userName."); return true
         }

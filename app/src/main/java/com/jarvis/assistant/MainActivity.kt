@@ -296,6 +296,7 @@ class MainActivity : AppCompatActivity() {
         if (Commands.handle(this, q, userName) { r ->
                 ui.post {
                     bubble(r, false)
+                    Commands.lastReply = r
                     Commands.lastCard?.let { cd ->
                         log.addView(ChartView(this, cd), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(5); bottomMargin = dp(5); rightMargin = dp(24) })
                         Commands.lastCard = null
@@ -317,7 +318,7 @@ class MainActivity : AppCompatActivity() {
         thread {
             val raw0 = try { synchronized(llmLock) { generate(m, prompt) }.trim() } catch (e: Throwable) { "Ошибка: ${e.message}" }
             // Режем зацикленный хвост до того, как ответ попадёт в историю, память, на экран и в озвучку
-            val raw = if (raw0.startsWith("Ошибка")) raw0 else AntiLoop.clean(raw0)
+            val raw = if (raw0.startsWith("Ошибка")) raw0 else Concise.cut(q, AntiLoop.clean(raw0))
             val ok = raw.isNotBlank() && !raw.startsWith("Ошибка")
             val ans = if (raw.isBlank()) "Прошу прощения, не получилось ответить. Повторите, пожалуйста." else raw
             if (ok) history.append(ans).append("<end_of_turn>\n") else history.setLength(minOf(mark, history.length))
@@ -336,6 +337,7 @@ class MainActivity : AppCompatActivity() {
             if (ok) MemoryStore.save(this, q, ans)
             ui.post {
                 wait.text = ans
+                Commands.lastReply = ans
                     voice.speak(ans); orbMode(2); ui.postDelayed({ orbMode(0) }, maxOf(1500L, ans.length * 65L))
                 send.isEnabled = true
                 scroll.post { scroll.fullScroll(ScrollView.FOCUS_DOWN) }
@@ -403,7 +405,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun buildPrompt(m: LlmInference, q: String): String {
-        val head = "<start_of_turn>user\nТы — Джарвис, личный ИИ-дворецкий. Тебя зовут Джарвис, это твоё единственное имя. Ты вежливый, спокойный и остроумный: изредка, не в каждом ответе, добавляешь короткую сухую шутку. Никогда не повторяй одну и ту же фразу дважды. Пользователя зовут $userName, обращайся к нему по имени. Говори по-русски, ясно и по делу, без воды: обычно два-четыре предложения, а если вопрос сложный или просят подробно — отвечай развёрнуто и полно. Если просят код, пиши его полностью в блоке кода. Не выдумывай факты, а если не знаешь — честно скажи об этом. Без смайликов." + MemoryStore.recall(this, q, 2, 500) + "<end_of_turn>\n<start_of_turn>model\nПонял. Джарвис к вашим услугам.<end_of_turn>\n"
+        val head = "<start_of_turn>user\nТы — Джарвис, ИИ-дворецкий из фильма: безупречно вежливый, сдержанный, с тонкой британской иронией. Тебя зовут Джарвис. К пользователю обращайся по имени: $userName. Отвечай по-русски, предельно кратко: одно-два предложения, без вступлений, без пояснений и без лишних слов. Никогда не повторяйся. Если не знаешь, коротко скажи об этом. Если просят код, пиши только код в блоке. Без смайликов." + MemoryStore.recall(this, q, 2, 500) + "<end_of_turn>\n<start_of_turn>model\nСлушаюсь.<end_of_turn>\n<start_of_turn>user\nКак дела?<end_of_turn>\n<start_of_turn>model\nБезупречно, $userName. Чем могу помочь?<end_of_turn>\n<start_of_turn>user\nСколько будет двенадцать на двенадцать?<end_of_turn>\n<start_of_turn>model\nСто сорок четыре.<end_of_turn>\n"
         val marker = "<start_of_turn>user\n"
         var h = history.toString()
         while (true) {
