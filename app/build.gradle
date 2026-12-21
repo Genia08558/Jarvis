@@ -5,11 +5,19 @@ plugins {
 android {
     namespace 'com.jarvis.assistant'
     compileSdk 34
+    signingConfigs {
+        debug {
+            storeFile file('jarvis.keystore')
+            storePassword 'jarvis123'
+            keyAlias 'jarvis'
+            keyPassword 'jarvis123'
+        }
+    }
     defaultConfig {
         applicationId 'com.jarvis.assistant'
         minSdk 26
         targetSdk 34
-        versionCode 1
+        versionCode Integer.parseInt(System.getenv('GITHUB_RUN_NUMBER') ?: '1')
         versionName '0.2'
     }
     compileOptions {
