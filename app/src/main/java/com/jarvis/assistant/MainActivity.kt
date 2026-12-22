@@ -126,7 +126,7 @@ class MainActivity : AppCompatActivity() {
         h.addView(orb, LinearLayout.LayoutParams(-1, 0, 1f))
         caption = TextView(this).apply {
             setTextColor(Color.WHITE); textSize = 15f; gravity = Gravity.CENTER
-            maxLines = 3; ellipsize = android.text.TextUtils.TruncateAt.END
+            maxLines = 6; ellipsize = android.text.TextUtils.TruncateAt.END
             setPadding(dp(24), 0, dp(24), dp(10))
             setOnClickListener { showChat(true) }
         }
@@ -356,10 +356,15 @@ class MainActivity : AppCompatActivity() {
         val mark = history.length
         history.append("<start_of_turn>user\n").append(q).append("<end_of_turn>\n<start_of_turn>model\n")
         val prompt = buildPrompt(m, q)
+        var first: String? = null
         thread {
             val raw0 = try { synchronized(llmLock) { generate(m, prompt) { part ->
                 val shown = Concise.cut(q, AntiLoop.clean(part.trim()))
                 if (shown.isNotBlank()) ui.post { wait.text = shown; caption?.text = shown }
+                if (first == null && !shown.contains("\u0060")) {
+                    val f = Regex("^[\\s\\S]{12,}?[.!?…](?=\\s)").find(shown)?.value
+                    if (f != null) { first = f; ui.post { voice.speakFirst(f); orbMode(2) } }
+                }
             } }.trim() } catch (e: Throwable) { "Ошибка: ${e.message}" }
             // Режем зацикленный хвост до того, как ответ попадёт в историю, память, на экран и в озвучку
             val raw = if (raw0.startsWith("Ошибка")) raw0 else Concise.cut(q, AntiLoop.clean(raw0))
@@ -383,7 +388,9 @@ class MainActivity : AppCompatActivity() {
                 wait.text = ans
                 caption?.text = ans
                 Commands.lastReply = ans
-                    voice.speak(ans); orbMode(2); ui.postDelayed({ orbMode(0) }, maxOf(1500L, ans.length * 65L))
+                    val f = first
+                    if (f != null && ans.startsWith(f)) voice.speakRest(ans.removePrefix(f)) else voice.speak(ans)
+                    orbMode(2); ui.postDelayed({ orbMode(0) }, maxOf(1500L, ans.length * 65L))
                 send.isEnabled = true
                 scroll.post { scroll.fullScroll(ScrollView.FOCUS_DOWN) }
             }
@@ -435,9 +442,9 @@ class MainActivity : AppCompatActivity() {
     /** Каждый запрос — отдельная сессия: контекст мы собираем сами в buildPrompt(), копить его в сессии не нужно. */
     private fun generate(m: LlmInference, prompt: String, onPart: (String) -> Unit): String {
         val so = LlmInferenceSession.LlmInferenceSessionOptions.builder()
-            .setTemperature(0.85f)
-            .setTopK(40)
-            .setTopP(0.95f)
+            .setTemperature(0.6f)
+            .setTopK(30)
+            .setTopP(0.9f)
             .setRandomSeed((System.nanoTime() and 0x7fffffff).toInt())
             .build()
         val s = LlmInferenceSession.createFromOptions(m, so)
@@ -458,7 +465,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun buildPrompt(m: LlmInference, q: String): String {
-        val head = "<start_of_turn>user\nТы — Джарвис, ИИ-дворецкий из фильма: безупречно вежливый, сдержанный, с тонкой британской иронией. Тебя зовут Джарвис. К пользователю обращайся по имени: $userName. Отвечай по-русски, предельно кратко: одно-два предложения, без вступлений, без пояснений и без лишних слов. Никогда не повторяйся. Если не знаешь, коротко скажи об этом. Если просят код, пиши только код в блоке. Без смайликов. Пользователь часто диктует голосом: в словах бывают ошибки и обрывки. Догадывайся о смысле и отвечай на него, переспрашивай только если совсем непонятно." + MemoryStore.recall(this, q, 1, 300) + "<end_of_turn>\n<start_of_turn>model\nСлушаюсь.<end_of_turn>\n<start_of_turn>user\nКак дела?<end_of_turn>\n<start_of_turn>model\nБезупречно, $userName. Чем могу помочь?<end_of_turn>\n<start_of_turn>user\nСколько будет двенадцать на двенадцать?<end_of_turn>\n<start_of_turn>model\nСто сорок четыре.<end_of_turn>\n"
+        val head = "<start_of_turn>user\nТы — Джарвис, ИИ-дворецкий из фильма: безупречно вежливый, сдержанный, с тонкой британской иронией. Тебя зовут Джарвис. К пользователю обращайся по имени: $userName. Отвечай по-русски, сразу по делу, без вступлений и воды. На простой вопрос — одно-два предложения с конкретным фактом. На вопрос «как», «почему» или просьбу о совете — сначала главный вывод, потом до четырёх пунктов, каждый с новой строки со знаком •. Никогда не повторяйся. Если не знаешь, коротко скажи об этом. Если просят код, пиши только код в блоке. Без смайликов. Пользователь часто диктует голосом: в словах бывают ошибки и обрывки. Догадывайся о смысле и отвечай на него, переспрашивай только если совсем непонятно." + MemoryStore.recall(this, q, 1, 300) + "<end_of_turn>\n<start_of_turn>model\nСлушаюсь.<end_of_turn>\n<start_of_turn>user\nКак дела?<end_of_turn>\n<start_of_turn>model\nБезупречно, $userName. Чем могу помочь?<end_of_turn>\n<start_of_turn>user\nСколько будет двенадцать на двенадцать?<end_of_turn>\n<start_of_turn>model\nСто сорок четыре.<end_of_turn>\n<start_of_turn>user\nКак быстрее уснуть?<end_of_turn>\n<start_of_turn>model\nГлавное — режим.\n• Ложитесь в одно и то же время.\n• За час уберите телефон.\n• Проветрите комнату.<end_of_turn>\n"
         val marker = "<start_of_turn>user\n"
         var h = history.toString()
         val starts = Regex("<start_of_turn>user\n").findAll(h).map { it.range.first }.toList()

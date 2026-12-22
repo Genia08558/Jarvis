@@ -42,7 +42,7 @@ class VoiceHelper(
                 if (fellBack) t.setPitch(0.8f)
                 t.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                     override fun onStart(id: String?) { started = true }
-                    override fun onDone(id: String?) { main.post { onSpeechDone?.invoke() } }
+                    override fun onDone(id: String?) { if (id != "part") main.post { onSpeechDone?.invoke() } }
                     override fun onError(id: String?) { main.post { fallback() } }
                 })
                 ready = true
@@ -78,6 +78,22 @@ class VoiceHelper(
         val my = ++seq
         t.speak(c, TextToSpeech.QUEUE_FLUSH, null, "jarvis")
         main.postDelayed({ if (my == seq && !started && !fellBack) fallback() }, 8000)
+    }
+
+    /** Первое предложение звучит, пока модель дописывает остальное. */
+    fun speakFirst(text: String) {
+        val c = clean(text)
+        val t = tts
+        if (c.isEmpty() || t == null || !ready) return
+        seq++
+        t.speak(c, TextToSpeech.QUEUE_FLUSH, null, "part")
+    }
+
+    fun speakRest(text: String) {
+        val t = tts ?: return
+        val c = clean(text)
+        if (c.isEmpty()) t.playSilentUtterance(50L, TextToSpeech.QUEUE_ADD, "jarvis")
+        else t.speak(c, TextToSpeech.QUEUE_ADD, null, "jarvis")
     }
 
     fun stopSpeaking() {
