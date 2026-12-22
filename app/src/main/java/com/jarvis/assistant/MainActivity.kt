@@ -33,6 +33,9 @@ class MainActivity : AppCompatActivity() {
     private var userName = ""
     private lateinit var voice: VoiceHelper
     private var orb: OrbView? = null
+    private var home: LinearLayout? = null
+    private var caption: TextView? = null
+    private var tabBtn: TextView? = null
     private var handsFree = false
     private var statusTv: TextView? = null
     private var micBtn: Button? = null
@@ -84,19 +87,19 @@ class MainActivity : AppCompatActivity() {
     private fun buildUi() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(navy)
+            background = GradientDrawable().apply {
+                gradientType = GradientDrawable.RADIAL_GRADIENT
+                gradientRadius = dp(420).toFloat()
+                setGradientCenter(0.5f, 0.42f)
+                colors = intArrayOf(Color.parseColor("#0F2038"), Color.parseColor("#03060C"))
+            }
         }
         val header = TextView(this).apply {
-            text = "ДЖАРВИС"
+            text = "● Джарвис"
             setTextColor(gold)
             textSize = 20f
-            letterSpacing = 0.25f
             typeface = Typeface.DEFAULT_BOLD
             setPadding(dp(18), dp(16), dp(18), dp(16))
-            background = GradientDrawable(
-                GradientDrawable.Orientation.LEFT_RIGHT,
-                intArrayOf(Color.parseColor("#111111"), Color.parseColor("#0A0A0A"), Color.parseColor("#141414"))
-            )
         }
         header.setOnClickListener { sess?.open() }
         val topBar = android.widget.FrameLayout(this)
@@ -108,8 +111,41 @@ class MainActivity : AppCompatActivity() {
         }
         topBar.addView(menuBtn, android.widget.FrameLayout.LayoutParams(-2, -2, android.view.Gravity.END or android.view.Gravity.CENTER_VERTICAL))
         root.addView(topBar, ViewGroup.LayoutParams(-1, -2))
-        orb = OrbView(this).apply { visibility = android.view.View.GONE }
-        root.addView(orb, LinearLayout.LayoutParams(-1, dp(150)))
+        val tab = TextView(this).apply {
+            textSize = 14f; setTextColor(Color.WHITE)
+            setPadding(dp(14), dp(6), dp(14), dp(6))
+            background = bg(Color.parseColor("#14243D"), 18)
+            setOnClickListener { showChat(scroll.visibility != android.view.View.VISIBLE) }
+        }
+        tabBtn = tab
+        topBar.addView(tab, android.widget.FrameLayout.LayoutParams(-2, -2, Gravity.END or Gravity.CENTER_VERTICAL).apply { rightMargin = dp(52) })
+
+        val h = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        home = h
+        orb = OrbView(this)
+        h.addView(orb, LinearLayout.LayoutParams(-1, 0, 1f))
+        caption = TextView(this).apply {
+            setTextColor(Color.WHITE); textSize = 15f; gravity = Gravity.CENTER
+            maxLines = 3; ellipsize = android.text.TextUtils.TruncateAt.END
+            setPadding(dp(24), 0, dp(24), dp(10))
+            setOnClickListener { showChat(true) }
+        }
+        h.addView(caption, LinearLayout.LayoutParams(-1, -2))
+        h.addView(TextView(this).apply {
+            text = "Попробуй сказать"; textSize = 12f; gravity = Gravity.CENTER
+            setTextColor(Color.parseColor("#6F85A8"))
+        }, LinearLayout.LayoutParams(-1, -2))
+        val chips = LinearLayout(this).apply { gravity = Gravity.CENTER; setPadding(dp(6), dp(6), dp(6), dp(4)) }
+        for (q in listOf("Который час?", "Какая погода?", "Как дела?")) {
+            chips.addView(TextView(this).apply {
+                text = q; textSize = 12f; setTextColor(Color.parseColor("#CFE6FF"))
+                setPadding(dp(11), dp(7), dp(11), dp(7))
+                background = bg(Color.parseColor("#14243D"), 16)
+                setOnClickListener { if (send.isEnabled) { input.setText(q); onSend() } }
+            }, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(3); rightMargin = dp(3) })
+        }
+        h.addView(chips, LinearLayout.LayoutParams(-1, -2))
+        root.addView(h, LinearLayout.LayoutParams(-1, 0, 1f))
 
         log = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -171,6 +207,8 @@ class MainActivity : AppCompatActivity() {
         sess = try { SessionUI(this) { id -> loadSession(id) } } catch (e: Throwable) { null }
         val content: android.view.View = try { sess?.wrap(root) ?: root } catch (e: Throwable) { root }
         setContentView(content)
+        val model = File(filesDir, MODEL_FILE)
+        showChat(!(model.exists() && model.length() > 100_000_000))
         try { loadSession(SessionStore.current(this)) } catch (e: Throwable) { android.widget.Toast.makeText(this, "Сессии: " + e.message, android.widget.Toast.LENGTH_LONG).show() }
     }
 
@@ -188,6 +226,7 @@ class MainActivity : AppCompatActivity() {
             if (mine) leftMargin = dp(60) else rightMargin = dp(60)
         }
         log.addView(tv, lp)
+        if (!mine) caption?.text = text
         scroll.post { scroll.fullScroll(ScrollView.FOCUS_DOWN) }
         return tv
     }
@@ -263,7 +302,7 @@ class MainActivity : AppCompatActivity() {
                 if (crashes >= 3) {
                     f.delete()
                     sp.edit().putInt("lcrash", 0).commit()
-                    ui.post { status.text = "Файл модели, похоже, повреждён. Я его удалил. Перезапустите приложение, и модель скачается заново." }
+                    ui.post { status.text = "Файл модели, похоже, повреждён. Я его удалил. Перезапустите приложение, и модель скачается заново."; showChat(true) }
                     return@thread
                 }
                 val n = intArrayOf(2048, 1024, 512)[crashes]
@@ -284,7 +323,7 @@ class MainActivity : AppCompatActivity() {
                     send.isEnabled = true
                 }
             } catch (e: Throwable) {
-                ui.post { status.text = "Ошибка загрузки модели: ${e.message}" }
+                ui.post { status.text = "Ошибка загрузки модели: ${e.message}"; showChat(true) }
             }
         }
     }
@@ -300,6 +339,7 @@ class MainActivity : AppCompatActivity() {
                     Commands.lastCard?.let { cd ->
                         log.addView(ChartView(this, cd), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(5); bottomMargin = dp(5); rightMargin = dp(24) })
                         Commands.lastCard = null
+                        showChat(true)
                     }
                     voice.speak(r); orbMode(2); ui.postDelayed({ orbMode(0) }, maxOf(1500L, r.length * 65L))
                     try { SessionStore.addMessage(this, sid, q, r) } catch (e: Throwable) {}
@@ -337,6 +377,7 @@ class MainActivity : AppCompatActivity() {
             if (ok) MemoryStore.save(this, q, ans)
             ui.post {
                 wait.text = ans
+                caption?.text = ans
                 Commands.lastReply = ans
                     voice.speak(ans); orbMode(2); ui.postDelayed({ orbMode(0) }, maxOf(1500L, ans.length * 65L))
                 send.isEnabled = true
@@ -418,12 +459,17 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun showChat(chat: Boolean) {
+        scroll.visibility = if (chat) android.view.View.VISIBLE else android.view.View.GONE
+        home?.visibility = if (chat) android.view.View.GONE else android.view.View.VISIBLE
+        tabBtn?.text = if (chat) "Сфера" else "Чат"
+    }
+
     private fun orbMode(m: Int) {
         val o = orb ?: return
         o.mode = m
         statusTv?.text = when (m) { 3 -> "Думаю…"; 2 -> "Говорю…"; else -> if (handsFree) "Слушаю…" else "Готов к работе" }
-        if (m == 0) o.visibility = android.view.View.GONE
-        else { o.visibility = android.view.View.VISIBLE; o.start() }
+        o.start()
     }
 
     override fun onStop() {
