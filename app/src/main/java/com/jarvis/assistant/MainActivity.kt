@@ -332,7 +332,7 @@ class MainActivity : AppCompatActivity() {
         val sid = SessionStore.current(this)
         val q = input.text.toString().trim()
         if (q.isEmpty()) return
-        if (Commands.handle(this, q, userName) { r ->
+        val answer: (String) -> Unit = { r ->
                 ui.post {
                     bubble(r, false)
                     Commands.lastReply = r
@@ -345,7 +345,8 @@ class MainActivity : AppCompatActivity() {
                     try { SessionStore.addMessage(this, sid, q, r) } catch (e: Throwable) {}
                     scroll.post { scroll.fullScroll(ScrollView.FOCUS_DOWN) }
                 }
-            }) { input.setText(""); bubble(q, true); return }
+            }
+        if (Commands.handle(this, q, userName, answer) || Commands.handle(this, Understand.fix(q), userName, answer)) { input.setText(""); bubble(q, true); return }
         val m = llm ?: return
         input.setText("")
         bubble(q, true)
@@ -356,7 +357,10 @@ class MainActivity : AppCompatActivity() {
         history.append("<start_of_turn>user\n").append(q).append("<end_of_turn>\n<start_of_turn>model\n")
         val prompt = buildPrompt(m, q)
         thread {
-            val raw0 = try { synchronized(llmLock) { generate(m, prompt) }.trim() } catch (e: Throwable) { "Ошибка: ${e.message}" }
+            val raw0 = try { synchronized(llmLock) { generate(m, prompt) { part ->
+                val shown = Concise.cut(q, AntiLoop.clean(part.trim()))
+                if (shown.isNotBlank()) ui.post { wait.text = shown; caption?.text = shown }
+            } }.trim() } catch (e: Throwable) { "Ошибка: ${e.message}" }
             // Режем зацикленный хвост до того, как ответ попадёт в историю, память, на экран и в озвучку
             val raw = if (raw0.startsWith("Ошибка")) raw0 else Concise.cut(q, AntiLoop.clean(raw0))
             val ok = raw.isNotBlank() && !raw.startsWith("Ошибка")
@@ -429,7 +433,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     /** Каждый запрос — отдельная сессия: контекст мы собираем сами в buildPrompt(), копить его в сессии не нужно. */
-    private fun generate(m: LlmInference, prompt: String): String {
+    private fun generate(m: LlmInference, prompt: String, onPart: (String) -> Unit): String {
         val so = LlmInferenceSession.LlmInferenceSessionOptions.builder()
             .setTemperature(0.85f)
             .setTopK(40)
@@ -439,16 +443,26 @@ class MainActivity : AppCompatActivity() {
         val s = LlmInferenceSession.createFromOptions(m, so)
         try {
             s.addQueryChunk(prompt)
-            return s.generateResponse()
+            val sb = StringBuffer()
+            val finished = java.util.concurrent.CountDownLatch(1)
+            s.generateResponseAsync { part: String, done: Boolean ->
+                sb.append(part)
+                onPart(sb.toString())
+                if (done) finished.countDown()
+            }
+            finished.await(180, java.util.concurrent.TimeUnit.SECONDS)
+            return sb.toString()
         } finally {
             try { s.close() } catch (e: Throwable) {}
         }
     }
 
     private fun buildPrompt(m: LlmInference, q: String): String {
-        val head = "<start_of_turn>user\nТы — Джарвис, ИИ-дворецкий из фильма: безупречно вежливый, сдержанный, с тонкой британской иронией. Тебя зовут Джарвис. К пользователю обращайся по имени: $userName. Отвечай по-русски, предельно кратко: одно-два предложения, без вступлений, без пояснений и без лишних слов. Никогда не повторяйся. Если не знаешь, коротко скажи об этом. Если просят код, пиши только код в блоке. Без смайликов." + MemoryStore.recall(this, q, 2, 500) + "<end_of_turn>\n<start_of_turn>model\nСлушаюсь.<end_of_turn>\n<start_of_turn>user\nКак дела?<end_of_turn>\n<start_of_turn>model\nБезупречно, $userName. Чем могу помочь?<end_of_turn>\n<start_of_turn>user\nСколько будет двенадцать на двенадцать?<end_of_turn>\n<start_of_turn>model\nСто сорок четыре.<end_of_turn>\n"
+        val head = "<start_of_turn>user\nТы — Джарвис, ИИ-дворецкий из фильма: безупречно вежливый, сдержанный, с тонкой британской иронией. Тебя зовут Джарвис. К пользователю обращайся по имени: $userName. Отвечай по-русски, предельно кратко: одно-два предложения, без вступлений, без пояснений и без лишних слов. Никогда не повторяйся. Если не знаешь, коротко скажи об этом. Если просят код, пиши только код в блоке. Без смайликов. Пользователь часто диктует голосом: в словах бывают ошибки и обрывки. Догадывайся о смысле и отвечай на него, переспрашивай только если совсем непонятно." + MemoryStore.recall(this, q, 1, 300) + "<end_of_turn>\n<start_of_turn>model\nСлушаюсь.<end_of_turn>\n<start_of_turn>user\nКак дела?<end_of_turn>\n<start_of_turn>model\nБезупречно, $userName. Чем могу помочь?<end_of_turn>\n<start_of_turn>user\nСколько будет двенадцать на двенадцать?<end_of_turn>\n<start_of_turn>model\nСто сорок четыре.<end_of_turn>\n"
         val marker = "<start_of_turn>user\n"
         var h = history.toString()
+        val starts = Regex("<start_of_turn>user\n").findAll(h).map { it.range.first }.toList()
+        if (starts.size > 3) h = h.substring(starts[starts.size - 3])
         while (true) {
             val p = head + h
             val fits = try { m.sizeInTokens(p) <= ctxTokens - 800 } catch (e: Throwable) { p.length <= (ctxTokens - 800) * 2 }
