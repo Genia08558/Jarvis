@@ -131,20 +131,6 @@ class MainActivity : AppCompatActivity() {
             setOnClickListener { showChat(true) }
         }
         h.addView(caption, LinearLayout.LayoutParams(-1, -2))
-        h.addView(TextView(this).apply {
-            text = "Попробуй сказать"; textSize = 12f; gravity = Gravity.CENTER
-            setTextColor(Color.parseColor("#6F85A8"))
-        }, LinearLayout.LayoutParams(-1, -2))
-        val chips = LinearLayout(this).apply { gravity = Gravity.CENTER; setPadding(dp(6), dp(6), dp(6), dp(4)) }
-        for (q in listOf("Который час?", "Какая погода?", "Как дела?")) {
-            chips.addView(TextView(this).apply {
-                text = q; textSize = 12f; setTextColor(Color.parseColor("#CFE6FF"))
-                setPadding(dp(11), dp(7), dp(11), dp(7))
-                background = bg(Color.parseColor("#14243D"), 16)
-                setOnClickListener { if (send.isEnabled) { input.setText(q); onSend() } }
-            }, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(3); rightMargin = dp(3) })
-        }
-        h.addView(chips, LinearLayout.LayoutParams(-1, -2))
         root.addView(h, LinearLayout.LayoutParams(-1, 0, 1f))
 
         log = LinearLayout(this).apply {
@@ -201,7 +187,13 @@ class MainActivity : AppCompatActivity() {
         micBtn = mic
         val clear = Button(this).apply { text = "🗑"; setOnClickListener { log.removeAllViews(); history.setLength(0) } }
         row.addView(mic, LinearLayout.LayoutParams(dp(52), dp(48)).apply { leftMargin = dp(6) })
-        row.addView(Button(this).apply { text = "📷"; setOnClickListener { pickPhoto.launch("image/*") } }, LinearLayout.LayoutParams(dp(44), dp(48)).apply { leftMargin = dp(6) })
+        row.addView(Button(this).apply { text = "📷"; setOnClickListener {
+            android.app.AlertDialog.Builder(this@MainActivity)
+                .setItems(arrayOf("Улучшить фото", "Смонтировать ролик")) { _, i ->
+                    if (i == 0) pickPhoto.launch("image/*")
+                    else startActivity(android.content.Intent(this@MainActivity, ReelActivity::class.java))
+                }.show()
+        } }, LinearLayout.LayoutParams(dp(44), dp(48)).apply { leftMargin = dp(6) })
         row.addView(send, LinearLayout.LayoutParams(dp(56), dp(48)).apply { leftMargin = dp(8) })
         root.addView(row, ViewGroup.LayoutParams(-1, -2))
         sess = try { SessionUI(this) { id -> loadSession(id) } } catch (e: Throwable) { null }
@@ -332,6 +324,11 @@ class MainActivity : AppCompatActivity() {
         val sid = SessionStore.current(this)
         val q = input.text.toString().trim()
         if (q.isEmpty()) return
+        if (Regex("смонтир|монтаж|сделай ролик|сделать ролик").containsMatchIn(q.lowercase())) {
+            input.setText("")
+            startActivity(android.content.Intent(this, ReelActivity::class.java))
+            return
+        }
         val answer: (String) -> Unit = { r ->
                 ui.post {
                     bubble(r, false)
