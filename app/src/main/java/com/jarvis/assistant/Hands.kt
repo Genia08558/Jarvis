@@ -8,7 +8,7 @@ import android.graphics.Path
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 
-/** Руки Джарвиса: листает и нажимает по голосовой команде. */
+/** Руки Джарвиса: листает, нажимает и печатает по голосовой команде. */
 class HandsService : AccessibilityService() {
     companion object { @Volatile var instance: HandsService? = null }
 
@@ -25,6 +25,24 @@ class HandsService : AccessibilityService() {
         val p = Path().apply { moveTo(x, if (down) a else b); lineTo(x, if (down) b else a) }
         val g = GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(p, 0, 300)).build()
         return dispatchGesture(g, null, null)
+    }
+
+    fun tap(label: String): Boolean {
+        val root = rootInActiveWindow ?: return false
+        val queue = ArrayList<AccessibilityNodeInfo>()
+        queue.add(root)
+        var i = 0
+        while (i < queue.size && i < 1500) {
+            val n = queue[i++]
+            val text = ((n.text ?: "").toString() + " " + (n.contentDescription ?: "").toString()).lowercase()
+            if (n.isVisibleToUser && text.contains(label)) {
+                var c: AccessibilityNodeInfo? = n
+                while (c != null && !c.isClickable) c = c.parent
+                if (c != null) return c.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+            }
+            for (k in 0 until n.childCount) n.getChild(k)?.let { queue.add(it) }
+        }
+        return false
     }
 
     fun type(text: String): Boolean {
@@ -48,39 +66,20 @@ class HandsService : AccessibilityService() {
         args.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, old + text)
         return field.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
     }
-
-    fun tap(label: String): Boolean {
-        val root = rootInActiveWindow ?: return false
-        val queue = ArrayList<AccessibilityNodeInfo>()
-        queue.add(root)
-        var i = 0
-        while (i < queue.size && i < 1500) {
-            val n = queue[i++]
-            val text = ((n.text ?: "").toString() + " " + (n.contentDescription ?: "").toString()).lowercase()
-            if (n.isVisibleToUser && text.contains(label)) {
-                var c: AccessibilityNodeInfo? = n
-                while (c != null && !c.isClickable) c = c.parent
-                if (c != null) return c.performAction(AccessibilityNodeInfo.ACTION_CLICK)
-            }
-            for (k in 0 until n.childCount) n.getChild(k)?.let { queue.add(it) }
-        }
-        return false
-    }
 }
 
 object Hands {
-    private val DANGER = Regex("оплат|купить|перевести|перевод|удалить|подтверд|pay|buy|delete|confirm")
-
-
     @Volatile var pilot = false
+    private val DANGER = Regex("оплат|купить|перевести|перевод|удалить|подтверд|pay|buy|delete|confirm")
+    private const val NO_SERVICE = "Включите службу Джарвис в специальных возможностях и повторите."
 
     private fun openSettings(ctx: Context) {
-        
+        try { ctx.startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (e: Throwable) {}
     }
 
     private fun pilotCommand(ctx: Context, q: String, t: String): String? {
         if (Regex("^(режим )?пилот(а)?$|^(возьми|бери) (управление|контроль)$").matches(t)) {
-            if (HandsService.instance == null) { openSettings(ctx); return "Управление экраном отключено: с ним Google не даёт установить приложение." }
+            if (HandsService.instance == null) { openSettings(ctx); return NO_SERVICE }
             pilot = true
             return "Режим пилота. Говорите, что делать."
         }
@@ -88,11 +87,11 @@ object Hands {
         val verbs = if (pilot) "напечатай|введи|напиши" else "напечатай|введи"
         val w = Regex("(?:^|\\s)(?:$verbs)\\s+(.+)$", RegexOption.IGNORE_CASE).find(q.trim())
         if (w != null && Regex("^(?:(?:джарвис|альтрон)[,! ]+)?(?:$verbs)\\s.*").matches(t)) {
-            val s = HandsService.instance ?: run { openSettings(ctx); return "Управление экраном отключено: с ним Google не даёт установить приложение." }
+            val s = HandsService.instance ?: run { openSettings(ctx); return NO_SERVICE }
             return if (s.type(w.groupValues[1])) "Напечатал." else "Нажмите на поле ввода и повторите."
         }
         if (pilot && (t == "вниз" || t == "вверх" || t == "дальше")) {
-            val s = HandsService.instance ?: return "Служба управления выключена."
+            val s = HandsService.instance ?: return NO_SERVICE
             return if (s.swipe(t != "вверх")) "Листаю." else "Не получилось пролистать."
         }
         return null
@@ -110,11 +109,7 @@ object Hands {
         val back = t == "назад" || t == "вернись назад"
         val home = t == "домой" || t == "на главный экран" || t == "сверни всё" || t == "сверни все"
         if (scroll == null && tap == null && !back && !home) return null
-        val s = HandsService.instance
-        if (s == null) {
-            
-            return "Управление экраном отключено: с ним Google не даёт установить приложение."
-        }
+        val s = HandsService.instance ?: run { openSettings(ctx); return NO_SERVICE }
         return when {
             scroll != null -> if (s.swipe(scroll.groupValues[1] != "вверх")) "Листаю." else "Не получилось пролистать."
             back -> { s.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK); "Назад." }
