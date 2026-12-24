@@ -4,76 +4,69 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
-import android.graphics.RadialGradient
-import android.graphics.Shader
+import android.graphics.Path
 import android.view.View
-import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.min
 import kotlin.math.sin
-import kotlin.math.sqrt
 
+/** Кристалл из шестиугольников: дышит, крутится и отзывается на речь. */
 class OrbView(ctx: Context) : View(ctx) {
     // mode: 0 ждёт, 2 говорит, 3 думает
     var mode = 0
-    private val n = 620
-    private val xs = FloatArray(n)
-    private val ys = FloatArray(n)
-    private val zs = FloatArray(n)
-    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val glow = Paint(Paint.ANTI_ALIAS_FLAG)
-    private var angle = 0f
+    private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeJoin = Paint.Join.ROUND }
+    private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val path = Path()
     private var time = 0f
-    private var amp = 0f
-    private var glowR = 0f
-    private val helmet = ctx.getDrawable(R.drawable.ic_helmet)
+    private var turn = 0f
 
-    init {
-        val ga = (PI * (3.0 - sqrt(5.0))).toFloat()
-        for (i in 0 until n) {
-            val y = 1f - 2f * (i + 0.5f) / n
-            val r = sqrt(1f - y * y)
-            val t = ga * i
-            xs[i] = cos(t) * r
-            ys[i] = y
-            zs[i] = sin(t) * r
-        }
-    }
+    private val violet = Color.parseColor("#9D7BFF")
+    private val mint = Color.parseColor("#4DFFC3")
 
     fun start() { invalidate() }
+
+    private fun hex(c: Canvas, x: Float, y: Float, r: Float, rot: Float, p: Paint) {
+        path.reset()
+        for (i in 0 until 6) {
+            val a = rot + i * 1.0471976f
+            if (i == 0) path.moveTo(x + r * cos(a), y + r * sin(a)) else path.lineTo(x + r * cos(a), y + r * sin(a))
+        }
+        path.close()
+        c.drawPath(path, p)
+    }
 
     override fun onDraw(c: Canvas) {
         val cx = width / 2f
         val cy = height / 2f
-        val rad = min(width, height) * 0.37f
+        val rad = min(width, height) * 0.4f
         if (rad <= 0f) return
-        val d0 = resources.displayMetrics.density
-        angle += when (mode) { 3 -> 0.045f; 2 -> 0.018f; else -> 0.007f }
-        time += if (mode == 0) 0.04f else 0.16f
-        amp += ((if (mode == 2) 0.09f else if (mode == 3) 0.04f else 0.012f) - amp) * 0.1f
-        if (glowR != rad) {
-            glowR = rad
-            glow.shader = RadialGradient(cx, cy, rad * 1.25f,
-                intArrayOf(Color.argb(120, 40, 150, 175), Color.argb(55, 30, 90, 140), Color.TRANSPARENT),
-                floatArrayOf(0f, 0.65f, 1f), Shader.TileMode.CLAMP)
+        val d = resources.displayMetrics.density
+        time += if (mode == 2) 0.22f else if (mode == 3) 0.12f else 0.035f
+        turn += if (mode == 3) 0.05f else 0.008f
+        val beat = sin(time) * (if (mode == 2) 0.12f else 0.04f)
+
+        fill.color = violet
+        for (i in 3 downTo 1) {
+            fill.alpha = 16
+            hex(c, cx, cy, rad * (0.3f + 0.17f * i) * (1f + beat), turn, fill)
         }
-        c.drawCircle(cx, cy, rad * 1.25f, glow)
-        val ca = cos(angle)
-        val sa = sin(angle)
-        for (i in 0 until n) {
-            val x = xs[i] * ca + zs[i] * sa
-            val z = -xs[i] * sa + zs[i] * ca
-            val y = ys[i]
-            val k = 1f + amp * sin(time + 5f * y + 3f * x) * sin(time * 0.7f + 4f * z)
-            val d = (z + 1f) / 2f
-            paint.color = Color.argb((45 + 210 * d).toInt(), (110 + 120 * d).toInt(), (190 + 60 * d).toInt(), 255)
-            c.drawCircle(cx + x * rad * k, cy + y * rad * k, d0 * (0.6f + 1.1f * d), paint)
+        line.strokeWidth = 1.5f * d
+        for (k in 1..3) {
+            line.color = if (k == 2) mint else violet
+            line.alpha = 230 - k * 45
+            hex(c, cx, cy, rad * (0.38f + 0.2f * k) * (1f + beat / k), turn * (if (k == 2) -1.6f else 1f) + k * 0.3f, line)
         }
-        helmet?.let {
-            val half = (rad * 1.05f).toInt()
-            it.setBounds(cx.toInt() - half, cy.toInt() - half, cx.toInt() + half, cy.toInt() + half)
-            it.draw(c)
+        for (i in 0 until 6) {
+            val a = -turn * 2f + i * 1.0471976f
+            val wave = if (mode == 2) sin(time + i) * 0.1f else 0f
+            val dist = rad * (0.82f + wave)
+            fill.color = if (i % 2 == 0) mint else violet
+            hex(c, cx + dist * cos(a), cy + dist * sin(a), rad * 0.07f, a, fill)
         }
+        fill.color = violet
+        hex(c, cx, cy, rad * 0.3f * (1f + beat * 2f), -turn, fill)
+        fill.color = mint
+        hex(c, cx, cy, rad * 0.16f * (1f + beat * 3f), turn * 2f, fill)
         postInvalidateDelayed(if (mode == 0) 40L else 16L)
     }
 }
