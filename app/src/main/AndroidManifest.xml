@@ -20,6 +20,7 @@
         </intent>
     </queries>
     <application
+        android:icon="@mipmap/ic_launcher"
         android:label="Джарвис"
         android:largeHeap="true"
         android:theme="@style/Theme.Jarvis">
@@ -33,5 +34,9 @@
         </activity>
         <activity android:name=".ReelActivity" android:exported="false"/>
         <service android:name=".JarvisService" android:exported="false" android:foregroundServiceType="microphone"/>
+        <service android:name=".HandsService" android:exported="false" android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE" android:label="Джарвис">
+            <intent-filter><action android:name="android.accessibilityservice.AccessibilityService"/></intent-filter>
+            <meta-data android:name="android.accessibilityservice" android:resource="@xml/hands"/>
+        </service>
     </application>
 </manifest>

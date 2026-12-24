@@ -39,7 +39,7 @@ class VoiceHelper(
                 if (status != TextToSpeech.SUCCESS || t == null) { fallback(); return@post }
                 val r = t.setLanguage(Locale("ru", "RU"))
                 if (r == TextToSpeech.LANG_MISSING_DATA || r == TextToSpeech.LANG_NOT_SUPPORTED) { fallback(); return@post }
-                if (fellBack) t.setPitch(0.8f)
+                t.setPitch(context.getSharedPreferences("j", 0).getFloat("pitch", if (fellBack) 0.8f else 1f))
                 t.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                     override fun onStart(id: String?) { started = true }
                     override fun onDone(id: String?) { if (id != "part") main.post { onSpeechDone?.invoke() } }
@@ -95,6 +95,8 @@ class VoiceHelper(
         if (c.isEmpty()) t.playSilentUtterance(50L, TextToSpeech.QUEUE_ADD, "jarvis")
         else t.speak(c, TextToSpeech.QUEUE_ADD, null, "jarvis")
     }
+
+    fun setPitch(p: Float) { tts?.setPitch(p) }
 
     fun stopSpeaking() {
         seq++

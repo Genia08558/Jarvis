@@ -331,7 +331,7 @@ class MainActivity : AppCompatActivity() {
         }
         val answer: (String) -> Unit = { r ->
                 ui.post {
-                    bubble(r, false)
+                    Typer.show(bubble("", false), caption, r)
                     Commands.lastReply = r
                     Commands.lastCard?.let { cd ->
                         log.addView(ChartView(this, cd), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(5); bottomMargin = dp(5); rightMargin = dp(24) })
@@ -343,6 +343,8 @@ class MainActivity : AppCompatActivity() {
                     scroll.post { scroll.fullScroll(ScrollView.FOCUS_DOWN) }
                 }
             }
+        val hand = Hands.handle(this, q, voice)
+        if (hand != null) { input.setText(""); bubble(q, true); answer(hand); if (Hands.pilot && !handsFree) micBtn?.performClick(); return }
         if (Commands.handle(this, q, userName, answer) || Commands.handle(this, Understand.fix(q), userName, answer)) { input.setText(""); bubble(q, true); return }
         val m = llm ?: return
         input.setText("")
@@ -357,7 +359,7 @@ class MainActivity : AppCompatActivity() {
         thread {
             val raw0 = try { synchronized(llmLock) { generate(m, prompt) { part ->
                 val shown = Concise.cut(q, AntiLoop.clean(part.trim()))
-                if (shown.isNotBlank()) ui.post { wait.text = shown; caption?.text = shown }
+                if (shown.isNotBlank()) ui.post { Typer.show(wait, caption, shown) }
                 if (first == null && !shown.contains("\u0060")) {
                     val f = Regex("^[\\s\\S]{12,}?[.!?…](?=\\s)").find(shown)?.value
                     if (f != null) { first = f; ui.post { voice.speakFirst(f); orbMode(2) } }
@@ -382,8 +384,7 @@ class MainActivity : AppCompatActivity() {
                     }.start()
             if (ok) MemoryStore.save(this, q, ans)
             ui.post {
-                wait.text = ans
-                caption?.text = ans
+                Typer.show(wait, caption, ans)
                 Commands.lastReply = ans
                     val f = first
                     if (f != null && ans.startsWith(f)) voice.speakRest(ans.removePrefix(f)) else voice.speak(ans)
@@ -515,8 +516,8 @@ class MainActivity : AppCompatActivity() {
     private fun onHeardText(t: String) {
         if (!hfActive()) { input.setText(t); onSend(); return }
         val now = System.currentTimeMillis()
-        val m = Regex("(?:джарвис|джарвиз|джервис|жарвис|ярвис|джарви)[,!. ]*(.*)").find(t.lowercase())
-        val rest = if (m != null) m.groupValues[1].trim() else if (now < awakeUntil) t.trim() else null
+        val m = Regex("(?:альтрон|ультрон|джарвис|джарвиз|джервис|жарвис|ярвис|джарви)[,!. ]*(.*)").find(t.lowercase())
+        val rest = if (m != null) m.groupValues[1].trim() else if (now < awakeUntil || Hands.pilot) t.trim() else null
         if (rest == null) { relisten(300); return }
         if (rest.isEmpty()) { busyUntil = now + 30000; voice.speak("Слушаю, $userName."); return }
         busyUntil = now + 90000

@@ -26,6 +26,7 @@ class OrbView(ctx: Context) : View(ctx) {
     private var time = 0f
     private var amp = 0f
     private var glowR = 0f
+    private val helmet = ctx.getDrawable(R.drawable.ic_helmet)
 
     init {
         val ga = (PI * (3.0 - sqrt(5.0))).toFloat()
@@ -67,6 +68,11 @@ class OrbView(ctx: Context) : View(ctx) {
             val d = (z + 1f) / 2f
             paint.color = Color.argb((45 + 210 * d).toInt(), (110 + 120 * d).toInt(), (190 + 60 * d).toInt(), 255)
             c.drawCircle(cx + x * rad * k, cy + y * rad * k, d0 * (0.6f + 1.1f * d), paint)
+        }
+        helmet?.let {
+            val half = (rad * 1.05f).toInt()
+            it.setBounds(cx.toInt() - half, cy.toInt() - half, cx.toInt() + half, cy.toInt() + half)
+            it.draw(c)
         }
         postInvalidateDelayed(if (mode == 0) 40L else 16L)
     }
