@@ -75,12 +75,12 @@ object Hands {
     @Volatile var pilot = false
 
     private fun openSettings(ctx: Context) {
-        try { ctx.startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (e: Throwable) {}
+        
     }
 
     private fun pilotCommand(ctx: Context, q: String, t: String): String? {
         if (Regex("^(режим )?пилот(а)?$|^(возьми|бери) (управление|контроль)$").matches(t)) {
-            if (HandsService.instance == null) { openSettings(ctx); return "Включите службу Джарвис в специальных возможностях и повторите." }
+            if (HandsService.instance == null) { openSettings(ctx); return "Управление экраном отключено: с ним Google не даёт установить приложение." }
             pilot = true
             return "Режим пилота. Говорите, что делать."
         }
@@ -88,7 +88,7 @@ object Hands {
         val verbs = if (pilot) "напечатай|введи|напиши" else "напечатай|введи"
         val w = Regex("(?:^|\\s)(?:$verbs)\\s+(.+)$", RegexOption.IGNORE_CASE).find(q.trim())
         if (w != null && Regex("^(?:(?:джарвис|альтрон)[,! ]+)?(?:$verbs)\\s.*").matches(t)) {
-            val s = HandsService.instance ?: run { openSettings(ctx); return "Сначала включите службу Джарвис в специальных возможностях." }
+            val s = HandsService.instance ?: run { openSettings(ctx); return "Управление экраном отключено: с ним Google не даёт установить приложение." }
             return if (s.type(w.groupValues[1])) "Напечатал." else "Нажмите на поле ввода и повторите."
         }
         if (pilot && (t == "вниз" || t == "вверх" || t == "дальше")) {
@@ -112,8 +112,8 @@ object Hands {
         if (scroll == null && tap == null && !back && !home) return null
         val s = HandsService.instance
         if (s == null) {
-            try { ctx.startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (e: Throwable) {}
-            return "Включите службу Джарвис в специальных возможностях и повторите."
+            
+            return "Управление экраном отключено: с ним Google не даёт установить приложение."
         }
         return when {
             scroll != null -> if (s.swipe(scroll.groupValues[1] != "вверх")) "Листаю." else "Не получилось пролистать."
