@@ -322,10 +322,11 @@ class MainActivity : AppCompatActivity() {
         if (q.isEmpty()) return
         val ql = q.lowercase().trim().trimEnd('.', '!', '?')
         val who = Regex("^(?:(?:говори|включи|разговаривай|поставь|смени)\\s+)?(?:на\\s+)?(голос(?:ом)?\\s+)?(как\\s+)?(альтрон|ультрон|джарвис)(?:а|ом)?$").find(ql)
-        if (who != null && (who.groupValues[1].isNotEmpty() || who.groupValues[2].isNotEmpty())) {
-            val altron = who.groupValues[3] != "джарвис"
+        val swap = Regex("^(измени|поменяй|смени) голос$").matches(ql)
+        if (who != null || swap) {
+            val altron = if (who != null) who.groupValues[3] != "джарвис" else !getSharedPreferences("j", 0).getBoolean("altron", false)
             voice.setPersona(altron)
-            val r = if (altron) "Голос Альтрона включён." else "Голос Джарвиса включён."
+            val r = if (altron) "Альтрон на связи." else "Джарвис к вашим услугам."
             input.setText("")
             bubble(q, true)
             Typer.show(bubble("", false), caption, r)
@@ -366,6 +367,8 @@ class MainActivity : AppCompatActivity() {
         val hand = Hands.handle(this, q, voice)
         if (hand != null) { input.setText(""); bubble(q, true); answer(hand); if (Hands.pilot && !handsFree) micBtn?.performClick(); return }
         if (Commands.handle(this, q, userName, answer) || Commands.handle(this, Understand.fix(q), userName, answer)) { input.setText(""); bubble(q, true); return }
+        val quick = Quick.answer(q, userName)
+        if (quick != null) { input.setText(""); bubble(q, true); answer(quick); return }
         val m = llm ?: return
         input.setText("")
         bubble(q, true)
@@ -381,7 +384,7 @@ class MainActivity : AppCompatActivity() {
                 val shown = Concise.cut(q, AntiLoop.clean(part.trim()))
                 if (shown.isNotBlank()) ui.post { Typer.show(wait, caption, shown) }
                 if (first == null && !shown.contains("\u0060")) {
-                    val f = Regex("^[\\s\\S]{12,}?[.!?…](?=\\s)").find(shown)?.value
+                    val f = Regex("^[\\s\\S]{8,}?[,.!?…:](?=\\s)").find(shown)?.value
                     if (f != null) { first = f; ui.post { voice.speakFirst(f); orbMode(2) } }
                 }
             } }.trim() } catch (e: Throwable) { "Ошибка: ${e.message}" }
@@ -483,11 +486,11 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun buildPrompt(m: LlmInference, q: String): String {
-        val head = "<start_of_turn>user\nТы — Джарвис, ИИ-дворецкий из фильма: безупречно вежливый, сдержанный, с тонкой британской иронией. Тебя зовут Джарвис. К пользователю обращайся по имени: $userName. Отвечай по-русски, сразу по делу, без вступлений и воды. На простой вопрос — одно-два предложения с конкретным фактом. На вопрос «как», «почему» или просьбу о совете — сначала главный вывод, потом до четырёх пунктов, каждый с новой строки со знаком •. Никогда не повторяйся. Если не знаешь, коротко скажи об этом. Если просят код, пиши только код в блоке. Без смайликов. Пользователь часто диктует голосом: в словах бывают ошибки и обрывки. Догадывайся о смысле и отвечай на него, переспрашивай только если совсем непонятно." + MemoryStore.recall(this, q, 1, 300) + "<end_of_turn>\n<start_of_turn>model\nСлушаюсь.<end_of_turn>\n<start_of_turn>user\nКак дела?<end_of_turn>\n<start_of_turn>model\nБезупречно, $userName. Чем могу помочь?<end_of_turn>\n<start_of_turn>user\nСколько будет двенадцать на двенадцать?<end_of_turn>\n<start_of_turn>model\nСто сорок четыре.<end_of_turn>\n<start_of_turn>user\nКак быстрее уснуть?<end_of_turn>\n<start_of_turn>model\nГлавное — режим.\n• Ложитесь в одно и то же время.\n• За час уберите телефон.\n• Проветрите комнату.<end_of_turn>\n"
+        val head = "<start_of_turn>user\nТы Джарвис, помощник. Обращайся: $userName. Отвечай по-русски коротко и по делу, без смайликов. Простой вопрос: одно-два предложения. Совет: вывод и до четырёх пунктов со знаком •. Ошибки в словах угадывай по смыслу. Код пиши в блоке." + MemoryStore.recall(this, q, 1, 200) + "<end_of_turn>\n<start_of_turn>model\nСлушаюсь.<end_of_turn>\n"
         val marker = "<start_of_turn>user\n"
         var h = history.toString()
         val starts = Regex("<start_of_turn>user\n").findAll(h).map { it.range.first }.toList()
-        if (starts.size > 3) h = h.substring(starts[starts.size - 3])
+        if (starts.size > 2) h = h.substring(starts[starts.size - 2])
         while (true) {
             val p = head + h
             val fits = try { m.sizeInTokens(p) <= ctxTokens - 800 } catch (e: Throwable) { p.length <= (ctxTokens - 800) * 2 }

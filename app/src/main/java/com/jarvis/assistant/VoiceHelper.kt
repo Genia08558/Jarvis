@@ -74,6 +74,7 @@ class VoiceHelper(
         lastText = c
         val t = tts
         if (t == null || !ready) { pending = c; return }
+        applyPersona(t)
         started = false
         val my = ++seq
         t.speak(c, TextToSpeech.QUEUE_FLUSH, null, "jarvis")
@@ -85,6 +86,7 @@ class VoiceHelper(
         val c = clean(text)
         val t = tts
         if (c.isEmpty() || t == null || !ready) return
+        applyPersona(t)
         seq++
         t.speak(c, TextToSpeech.QUEUE_FLUSH, null, "part")
     }
@@ -112,8 +114,8 @@ class VoiceHelper(
                 ?: if (altron) ru.lastOrNull() else ru.firstOrNull()
             if (v != null) t.setVoice(v)
         } catch (e: Throwable) {}
-        t.setPitch(if (altron) 0.55f else 1.0f)
-        t.setSpeechRate(if (altron) 0.85f else 1.08f)
+        t.setPitch(if (altron) 0.45f else 1.1f)
+        t.setSpeechRate(if (altron) 0.8f else 1.12f)
     }
 
     fun stopSpeaking() {

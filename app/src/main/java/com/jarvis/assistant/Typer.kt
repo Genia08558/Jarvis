@@ -17,7 +17,7 @@ object Typer {
                 shown = goal.substring(0, n)
                 tv.text = shown
                 copy?.text = shown
-                if (shown == goal) tv.tag = null else tv.postDelayed(this, 25L)
+                if (shown == goal) tv.tag = null else tv.postDelayed(this, 10L)
             }
         })
     }
