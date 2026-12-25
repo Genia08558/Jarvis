@@ -513,11 +513,16 @@ class MainActivity : AppCompatActivity() {
         }, delay)
     }
 
+    private fun setPersona(altron: Boolean) {
+        voice.setPitch(if (altron) 0.6f else 1.0f)
+    }
+
     private fun onHeardText(t: String) {
         if (!hfActive()) { input.setText(t); onSend(); return }
         val now = System.currentTimeMillis()
-        val m = Regex("(?:альтрон|ультрон|джарвис|джарвиз|джервис|жарвис|ярвис|джарви)[,!. ]*(.*)").find(t.lowercase())
-        val rest = if (m != null) m.groupValues[1].trim() else if (now < awakeUntil || Hands.pilot) t.trim() else null
+        val m = Regex("(альтрон|ультрон|джарвис|джарвиз|джервис|жарвис|ярвис|джарви)[,!. ]*(.*)").find(t.lowercase())
+        val rest = if (m != null) m.groupValues[2].trim() else if (now < awakeUntil || Hands.pilot) t.trim() else null
+        if (m != null) setPersona(m.groupValues[1] == "альтрон" || m.groupValues[1] == "ультрон")
         if (rest == null) { relisten(300); return }
         if (rest.isEmpty()) { busyUntil = now + 30000; voice.speak("Слушаю, $userName."); return }
         busyUntil = now + 90000
