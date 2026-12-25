@@ -39,7 +39,7 @@ class VoiceHelper(
                 if (status != TextToSpeech.SUCCESS || t == null) { fallback(); return@post }
                 val r = t.setLanguage(Locale("ru", "RU"))
                 if (r == TextToSpeech.LANG_MISSING_DATA || r == TextToSpeech.LANG_NOT_SUPPORTED) { fallback(); return@post }
-                t.setPitch(context.getSharedPreferences("j", 0).getFloat("pitch", if (fellBack) 0.8f else 1f))
+                applyPersona(t)
                 t.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                     override fun onStart(id: String?) { started = true }
                     override fun onDone(id: String?) { if (id != "part") main.post { onSpeechDone?.invoke() } }
@@ -96,7 +96,25 @@ class VoiceHelper(
         else t.speak(c, TextToSpeech.QUEUE_ADD, null, "jarvis")
     }
 
-    fun setPitch(p: Float) { tts?.setPitch(p) }
+    fun setPitch(p: Float) { setPersona(p < 0.8f) }
+
+    fun setPersona(altron: Boolean) {
+        context.getSharedPreferences("j", 0).edit().putBoolean("altron", altron).apply()
+        tts?.let { applyPersona(it) }
+    }
+
+    /** У Джарвиса и Альтрона разные голоса телефона, высота и темп. */
+    private fun applyPersona(t: TextToSpeech) {
+        val altron = context.getSharedPreferences("j", 0).getBoolean("altron", false)
+        try {
+            val ru = t.voices?.filter { it.locale.language == "ru" && !it.isNetworkConnectionRequired }?.sortedBy { it.name } ?: emptyList()
+            val v = ru.firstOrNull { it.name.contains(if (altron) "-ruf-" else "-rud-") }
+                ?: if (altron) ru.lastOrNull() else ru.firstOrNull()
+            if (v != null) t.setVoice(v)
+        } catch (e: Throwable) {}
+        t.setPitch(if (altron) 0.55f else 1.0f)
+        t.setSpeechRate(if (altron) 0.85f else 1.08f)
+    }
 
     fun stopSpeaking() {
         seq++

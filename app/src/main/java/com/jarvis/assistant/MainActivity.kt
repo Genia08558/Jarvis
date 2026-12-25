@@ -188,11 +188,7 @@ class MainActivity : AppCompatActivity() {
         val clear = Button(this).apply { text = "🗑"; setOnClickListener { log.removeAllViews(); history.setLength(0) } }
         row.addView(mic, LinearLayout.LayoutParams(dp(52), dp(48)).apply { leftMargin = dp(6) })
         row.addView(Button(this).apply { text = "📷"; setOnClickListener {
-            android.app.AlertDialog.Builder(this@MainActivity)
-                .setItems(arrayOf("Улучшить фото", "Смонтировать ролик")) { _, i ->
-                    if (i == 0) pickPhoto.launch("image/*")
-                    else startActivity(android.content.Intent(this@MainActivity, ReelActivity::class.java))
-                }.show()
+            showStudio()
         } }, LinearLayout.LayoutParams(dp(44), dp(48)).apply { leftMargin = dp(6) })
         row.addView(send, LinearLayout.LayoutParams(dp(56), dp(48)).apply { leftMargin = dp(8) })
         root.addView(row, ViewGroup.LayoutParams(-1, -2))
@@ -324,7 +320,31 @@ class MainActivity : AppCompatActivity() {
         val sid = SessionStore.current(this)
         val q = input.text.toString().trim()
         if (q.isEmpty()) return
-        if (Regex("смонтир|монтаж|сделай ролик|сделать ролик").containsMatchIn(q.lowercase())) {
+        val ql = q.lowercase().trim().trimEnd('.', '!', '?')
+        val who = Regex("^(?:(?:говори|включи|разговаривай|поставь|смени)\\s+)?(?:на\\s+)?(голос(?:ом)?\\s+)?(как\\s+)?(альтрон|ультрон|джарвис)(?:а|ом)?$").find(ql)
+        if (who != null && (who.groupValues[1].isNotEmpty() || who.groupValues[2].isNotEmpty())) {
+            val altron = who.groupValues[3] != "джарвис"
+            voice.setPersona(altron)
+            val r = if (altron) "Голос Альтрона включён." else "Голос Джарвиса включён."
+            input.setText("")
+            bubble(q, true)
+            Typer.show(bubble("", false), caption, r)
+            voice.speak(r)
+            return
+        }
+        val named = Regex("^(альтрон|ультрон|джарвис)[,!. ]+").find(ql)
+        if (named != null) voice.setPersona(named.groupValues[1] != "джарвис")
+        if (Regex("улучш\\S* (и|или) монтаж|монтаж\\S* (и|или) улучш|открой (фото|видео)редактор|обработай (фото|видео)").containsMatchIn(ql)) {
+            input.setText("")
+            showStudio()
+            return
+        }
+        if (Regex("улучши\\S* (фото|снимок|картинку)|^улучши(ть)?$").containsMatchIn(ql)) {
+            input.setText("")
+            pickPhoto.launch("image/*")
+            return
+        }
+        if (Regex("смонтир|монтаж|монтиру|сделай ролик|сделать ролик").containsMatchIn(ql)) {
             input.setText("")
             startActivity(android.content.Intent(this, ReelActivity::class.java))
             return
@@ -511,6 +531,17 @@ class MainActivity : AppCompatActivity() {
             if (!hfActive()) return@postDelayed
             if (System.currentTimeMillis() < busyUntil) relisten(2000) else voice.listen()
         }, delay)
+    }
+
+    private fun showStudio() {
+        voice.speak("Что сделать: улучшить или монтировать?")
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Улучшить или монтировать?")
+            .setItems(arrayOf("✨ Улучшить фото", "🎬 Монтировать ролик")) { _, i ->
+                voice.stopSpeaking()
+                if (i == 0) pickPhoto.launch("image/*")
+                else startActivity(android.content.Intent(this, ReelActivity::class.java))
+            }.show()
     }
 
     private fun setPersona(altron: Boolean) {
