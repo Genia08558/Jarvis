@@ -40,8 +40,14 @@ object Telegram {
         if (waiting == 1) { who = text; waiting = 2; asked = System.currentTimeMillis(); say("Что написать?"); return true }
         if (waiting == 2) { waiting = 0; send(ctx, who, text, say); return true }
 
-        val start = Regex("^(?:напиши|отправь|напишите)\\s+(?:сообщение\\s+)?(?:в\\s+)?(?:телеграм[а-я]*|телегу|тг|telegram)\\s*(.*)$", RegexOption.IGNORE_CASE).find(text) ?: return false
-        var rest = start.groupValues[1].trim().replace(Regex("^(?:сообщение\\s+|контакту\\s+)+", RegexOption.IGNORE_CASE), "")
+        val verb = Regex("^(?:напиши|отправь|напишите|скинь)\\s+(.+)$", RegexOption.IGNORE_CASE).find(text) ?: return false
+        var rest = verb.groupValues[1].trim()
+        val tg = Regex("(?:\\bв\\s+|\\bчерез\\s+)?\\b(?:телег[а-я]*|тг|telegram)\\b", RegexOption.IGNORE_CASE)
+        if (!tg.containsMatchIn(rest)) return false
+        rest = tg.replace(rest, " ").trim()
+        rest = rest.replace(Regex("^(?:сообщение\\s+|контакту\\s+)+", RegexOption.IGNORE_CASE), "")
+            .replace(Regex("\\bсообщение\\b", RegexOption.IGNORE_CASE), " ")
+            .replace(Regex("\\s+"), " ").trim()
         var name = ""
         var msg = ""
         val tail = Regex("^(.+?)\\s+контакту\\s+(.+)$", RegexOption.IGNORE_CASE).find(rest)

@@ -90,7 +90,7 @@ object Commands {
             }.start()
             return true
         }
-        val cl = Regex("^(?:джарвис )?(?:позвони|набери|звони|вызови|позвонить)\\s+(?:на\\s+)?(.+)$").find(t)
+        val cl = Regex("^(?:джарвис )?(?:позвони|набери|звони|вызови|позвонить)\\s+(?:на\\s+)?(?:контакту?\\s+)?(.+)$").find(t)
         if (cl != null) { cb(call(ctx, cl.groupValues[1].trim())); return true }
         val st = Regex("^(?:джарвис )?(?:(?:открой|открыть|зайди на|перейди на)\\s+сайт|зайди на|перейди на)\\s+(.+)$").find(t)
         if (st != null) { cb(site(ctx, st.groupValues[1].trim())); return true }
