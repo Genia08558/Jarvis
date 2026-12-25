@@ -109,13 +109,16 @@ class VoiceHelper(
     private fun applyPersona(t: TextToSpeech) {
         val altron = context.getSharedPreferences("j", 0).getBoolean("altron", false)
         try {
-            val ru = t.voices?.filter { it.locale.language == "ru" && !it.isNetworkConnectionRequired }?.sortedBy { it.name } ?: emptyList()
-            val v = ru.firstOrNull { it.name.contains(if (altron) "-ruf-" else "-rud-") }
-                ?: if (altron) ru.lastOrNull() else ru.firstOrNull()
+            val online = try {
+                (context.getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager).activeNetwork != null
+            } catch (e: Throwable) { false }
+            val ru = t.voices?.filter { it.locale.language == "ru" && (online || !it.isNetworkConnectionRequired) && !it.features.contains("notInstalled") }
+                ?.sortedBy { (if (it.isNetworkConnectionRequired) "0" else "1") + it.name } ?: emptyList()
+            val v = ru.firstOrNull { it.name.contains(if (altron) "-ruf-" else "-rud-") } ?: ru.firstOrNull()
             if (v != null) t.setVoice(v)
         } catch (e: Throwable) {}
-        t.setPitch(if (altron) 0.45f else 1.1f)
-        t.setSpeechRate(if (altron) 0.8f else 1.12f)
+        t.setPitch(if (altron) 0.82f else 0.96f)
+        t.setSpeechRate(if (altron) 0.92f else 0.96f)
     }
 
     fun stopSpeaking() {

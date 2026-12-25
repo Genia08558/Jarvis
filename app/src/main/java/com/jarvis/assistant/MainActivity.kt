@@ -320,6 +320,9 @@ class MainActivity : AppCompatActivity() {
         val sid = SessionStore.current(this)
         val q = input.text.toString().trim()
         if (q.isEmpty()) return
+        if (Telegram.handle(this, q) { r -> ui.post { Typer.show(bubble("", false), caption, r); voice.speak(r) } }) {
+            input.setText(""); bubble(q, true); return
+        }
         val ql = q.lowercase().trim().trimEnd('.', '!', '?')
         val who = Regex("^(?:(?:говори|включи|разговаривай|поставь|смени)\\s+)?(?:на\\s+)?(голос(?:ом)?\\s+)?(как\\s+)?(альтрон|ультрон|джарвис)(?:а|ом)?$").find(ql)
         val swap = Regex("^(измени|поменяй|смени) голос$").matches(ql)
@@ -486,7 +489,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun buildPrompt(m: LlmInference, q: String): String {
-        val head = "<start_of_turn>user\nТы Джарвис, помощник. Обращайся: $userName. Отвечай по-русски коротко и по делу, без смайликов. Простой вопрос: одно-два предложения. Совет: вывод и до четырёх пунктов со знаком •. Ошибки в словах угадывай по смыслу. Код пиши в блоке." + MemoryStore.recall(this, q, 1, 200) + "<end_of_turn>\n<start_of_turn>model\nСлушаюсь.<end_of_turn>\n"
+        val head = "<start_of_turn>user\nТы Джарвис, утончённый дворецкий: учтивый, спокойный, на «вы». Обращайся: $userName. Отвечай по-русски коротко и по делу, без смайликов. Простой вопрос: одно-два предложения. Совет: вывод и до четырёх пунктов со знаком •. Ошибки в словах угадывай по смыслу. Код пиши в блоке." + MemoryStore.recall(this, q, 1, 200) + "<end_of_turn>\n<start_of_turn>model\nСлушаюсь.<end_of_turn>\n"
         val marker = "<start_of_turn>user\n"
         var h = history.toString()
         val starts = Regex("<start_of_turn>user\n").findAll(h).map { it.range.first }.toList()
