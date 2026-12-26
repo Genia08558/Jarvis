@@ -156,6 +156,12 @@ class MainActivity : AppCompatActivity() {
             setPadding(dp(16), dp(12), dp(16), dp(12))
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
             maxLines = 4
+            addTextChangedListener(object : android.text.TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+                override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) { if (!s.isNullOrEmpty()) interruptSpeech() }
+                override fun afterTextChanged(s: android.text.Editable?) {}
+            })
+            setOnTouchListener { _, e -> if (e.action == android.view.MotionEvent.ACTION_DOWN) interruptSpeech(); false }
         }
         send = Button(this).apply {
             text = "➤"
@@ -171,6 +177,7 @@ class MainActivity : AppCompatActivity() {
         val mic = Button(this).apply {
             text = "🎤"
             setOnClickListener {
+                interruptSpeech()
                 handsFree = !handsFree
                 text = if (handsFree) "🔴" else "🎤"
                 statusTv?.text = if (handsFree) "Слушаю…" else "Готов к работе"
@@ -319,7 +326,13 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun interruptSpeech() {
+        busyUntil = 0L
+        try { voice.stopSpeaking() } catch (e: Throwable) {}
+    }
+
     private fun onSend() {
+        interruptSpeech()
         val sid = SessionStore.current(this)
         val q = input.text.toString().trim()
         if (q.isEmpty()) return
