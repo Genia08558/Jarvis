@@ -338,6 +338,7 @@ class MainActivity : AppCompatActivity() {
         val sid = SessionStore.current(this)
         val q = input.text.toString().trim()
         if (q.isEmpty()) return
+        if (isSleepCmd(q)) { input.setText(""); bubble(q, true); goSleep(); return }
         if (Regex("^(?:(?:джарвис|альтрон)[,! ]+)?(?:очисти|удали|сотри|подчисти) (?:все |всё )?(?:следы|историю|чат)[.!]*$").matches(q.lowercase())) {
             input.setText(""); log.removeAllViews(); history.setLength(0); Cloud.reset(); Commands.lastReply = ""
             SessionStore.delete(this, sid); SessionStore.current(this); sess?.refresh()
@@ -703,6 +704,10 @@ class MainActivity : AppCompatActivity() {
         o.start()
     }
 
+    private fun isSleepCmd(t: String): Boolean =
+        Regex("^(?:(?:джарвис|джаред|джарвиз|джервис|жарвис|ярвис|альтрон|ультрон)[,! ]+)?(?:спи|спать|усни|спящий режим|в спящий режим|спящий|отдыхай|засыпай)$")
+            .matches(t.lowercase().trim().trimEnd('.', '!', '?'))
+
     private fun goSleep() {
         awakeUntil = 0L
         voice.speak("Сплю. Разбуди меня кнопкой или уведомлением.")
@@ -778,10 +783,9 @@ class MainActivity : AppCompatActivity() {
 
     private fun onHeardText(t: String) {
         if (!hfActive()) { input.setText(t); onSend(); return }
-        val sleepCmd = t.lowercase().trim().trimEnd('.', '!', '?')
-        if (Regex("^(?:(?:джарвис|альтрон|ультрон)[,! ]+)?(?:спи|усни|спящий режим|в спящий режим|спящий|отдыхай|засыпай)$").matches(sleepCmd)) { goSleep(); return }
+        if (isSleepCmd(t)) { goSleep(); return }
         val now = System.currentTimeMillis()
-        val m = Regex("(альтрон|ультрон|джарвис|джарвиз|джервис|жарвис|ярвис|джарви)[,!. ]*(.*)").find(t.lowercase())
+        val m = Regex("(альтрон|ультрон|джарвис|джарвиз|джервис|жарвис|ярвис|джарви|джаред)[,!. ]*(.*)").find(t.lowercase())
         val rest = if (m != null) m.groupValues[2].trim() else if (now < awakeUntil || Hands.pilot) t.trim() else null
         if (m != null) setPersona(m.groupValues[1] == "альтрон" || m.groupValues[1] == "ультрон")
         if (rest != null && Regex("^(проснись|просыпайся|подъ[её]м|ты (здесь|тут))").containsMatchIn(rest.lowercase())) {
