@@ -110,12 +110,18 @@ class SessionUI(private val act: Activity, private val onSwitch: (String) -> Uni
         m.menu.add(0, 2, 1, "Новая сессия")
         m.menu.add(0, 3, 2, "Переименовать")
         m.menu.add(0, 4, 3, "🗑 Удалить переписку")
+        m.menu.add(0, 5, 4, "Режим: офлайн")
+        m.menu.add(0, 6, 5, "Режим: онлайн")
+        m.menu.add(0, 7, 6, "Режим: гость")
         m.setOnMenuItemClickListener { it2 ->
             when (it2.itemId) {
                 1 -> open()
                 2 -> newSession()
                 3 -> rename(SessionStore.current(act))
                 4 -> confirmDelete()
+                5 -> Mode.set(act, "offline")
+                6 -> Mode.set(act, "online")
+                7 -> Mode.set(act, "guest")
             }
             true
         }

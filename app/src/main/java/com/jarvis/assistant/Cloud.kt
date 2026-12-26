@@ -36,6 +36,7 @@ object Cloud {
     }
 
     fun ready(c: Context): Boolean {
+        if (Mode.get(c) != "online") return false
         if (key(c).isEmpty()) return false
         val cm = c.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
         return cm.activeNetwork != null

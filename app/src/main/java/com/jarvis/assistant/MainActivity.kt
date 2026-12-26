@@ -91,7 +91,7 @@ class MainActivity : AppCompatActivity() {
                 gradientType = GradientDrawable.RADIAL_GRADIENT
                 gradientRadius = dp(420).toFloat()
                 setGradientCenter(0.5f, 0.42f)
-                colors = intArrayOf(Color.parseColor("#0F2038"), Color.parseColor("#03060C"))
+                colors = intArrayOf(Color.parseColor("#26190F"), Color.parseColor("#07090B"))
             }
         }
         val header = TextView(this).apply {
@@ -140,7 +140,7 @@ class MainActivity : AppCompatActivity() {
         scroll = ScrollView(this).apply { addView(log) }
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
 
-        statusTv = TextView(this).apply { text = "Готов к работе"; setTextColor(Color.parseColor("#5CE1FF")); textSize = 13f; gravity = Gravity.CENTER; setPadding(0, dp(4), 0, dp(2)) }
+        statusTv = TextView(this).apply { text = "Готов к работе · " + Mode.label(this@MainActivity); setTextColor(Color.parseColor("#5CE1FF")); textSize = 13f; gravity = Gravity.CENTER; setPadding(0, dp(4), 0, dp(2)) }
         root.addView(statusTv, ViewGroup.LayoutParams(-1, -2))
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -191,6 +191,8 @@ class MainActivity : AppCompatActivity() {
             showStudio()
         } }, LinearLayout.LayoutParams(dp(44), dp(48)).apply { leftMargin = dp(6) })
         row.addView(send, LinearLayout.LayoutParams(dp(56), dp(48)).apply { leftMargin = dp(8) })
+        Mode.onChange = { statusTv?.text = "Готов к работе · " + Mode.label(this) }
+        root.addView(TemperView(this), LinearLayout.LayoutParams(-1, dp(26)))
         root.addView(row, ViewGroup.LayoutParams(-1, -2))
         sess = try { SessionUI(this) { id -> loadSession(id) } } catch (e: Throwable) { null }
         val content: android.view.View = try { sess?.wrap(root) ?: root } catch (e: Throwable) { root }
@@ -395,7 +397,7 @@ class MainActivity : AppCompatActivity() {
         if (hand != null) { input.setText(""); bubble(q, true); answer(hand); if (Hands.pilot && !handsFree) micBtn?.performClick(); return }
         val wantsInfo = Regex("^(?:(?:джарвис|альтрон)[,! ]+)?(?:найди|поищи|узнай)\\s").containsMatchIn(ql) &&
             !Regex("в гугле|в ютуб|в браузере|приложени").containsMatchIn(ql)
-        if (wantsInfo && Cloud.ready(this)) { askCloud(sid, q); return }
+        if (wantsInfo && Mode.get(this) != "offline") { askWiki(sid, q); return }
         if (Commands.handle(this, q, userName, answer) || Commands.handle(this, Understand.fix(q), userName, answer)) { input.setText(""); bubble(q, true); return }
         val quick = Quick.answer(q, userName, getSharedPreferences("j", 0).getBoolean("altron", false))
         if (quick != null) { input.setText(""); bubble(q, true); answer(quick); return }
@@ -490,6 +492,28 @@ class MainActivity : AppCompatActivity() {
                 reply("Разрешите камеру и повторите."); return
             }
             Eyes.shoot(this, how == 1, got)
+        }
+    }
+
+    /** Ответ из Википедии. В историю не сохраняется. */
+    private fun askWiki(sid: String, q: String) {
+        input.setText("")
+        bubble(q, true)
+        val wait = bubble("...", false)
+        orbMode(3)
+        send.isEnabled = false
+        thread {
+            val found = try { Wiki.lookup(q) } catch (e: Exception) { null }
+            val ans = found?.let { "Вот что пишет Википедия: " + it }
+                ?: "В Википедии по этому запросу ничего не нашлось, или нет связи."
+            ui.post {
+                Typer.show(wait, caption, ans)
+                Commands.lastReply = ans
+                voice.speak(ans)
+                orbMode(2); ui.postDelayed({ orbMode(0) }, maxOf(1500L, ans.length * 65L))
+                send.isEnabled = true
+                scroll.post { scroll.fullScroll(ScrollView.FOCUS_DOWN) }
+            }
         }
     }
 
@@ -613,7 +637,7 @@ class MainActivity : AppCompatActivity() {
     private fun orbMode(m: Int) {
         val o = orb ?: return
         o.mode = m
-        statusTv?.text = when (m) { 3 -> "Думаю…"; 2 -> "Говорю…"; else -> if (handsFree) "Слушаю…" else "Готов к работе" }
+        statusTv?.text = when (m) { 3 -> "Думаю…"; 2 -> "Говорю…"; else -> (if (handsFree) "Слушаю…" else "Готов к работе") + " · " + Mode.label(this) }
         o.start()
     }
 
