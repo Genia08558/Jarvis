@@ -194,7 +194,6 @@ class MainActivity : AppCompatActivity() {
         } }, LinearLayout.LayoutParams(dp(44), dp(48)).apply { leftMargin = dp(6) })
         row.addView(send, LinearLayout.LayoutParams(dp(56), dp(48)).apply { leftMargin = dp(8) })
         Mode.onChange = { statusTv?.text = "Готов к работе · " + Mode.label(this) }
-        root.addView(TemperView(this), LinearLayout.LayoutParams(-1, dp(26)))
         root.addView(row, ViewGroup.LayoutParams(-1, -2))
         sess = try { SessionUI(this) { id -> loadSession(id) } } catch (e: Throwable) { null }
         val content: android.view.View = try { sess?.wrap(root) ?: root } catch (e: Throwable) { root }
