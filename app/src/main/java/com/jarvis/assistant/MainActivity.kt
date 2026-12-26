@@ -75,7 +75,9 @@ class MainActivity : AppCompatActivity() {
             MemoryStore.clear(this)
             getSharedPreferences("j", 0).edit().putBoolean("memfix2", true).apply()
         }
+        Mode.set(this, "offline") // каждый запуск начинаем офлайн
         buildUi()
+        caption?.text = "Я в офлайн-режиме: всё остаётся в телефоне. Чтобы включить Википедию и Groq, нажмите ⋮ и выберите «Режим: онлайн»."
         ui.postDelayed({ voice.start() }, 90000)
         try {
             val cf = java.io.File(filesDir, "crash.txt")

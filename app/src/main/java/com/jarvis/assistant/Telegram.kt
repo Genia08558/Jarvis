@@ -79,6 +79,75 @@ object Telegram {
         return true
     }
 
+    /** Слово в запросе: «маме» → «мам», «Наде» → «над», «душки» → «душ». */
+    private fun qstem(w: String): String = if (w.length <= 3) w else w.substring(0, maxOf(3, w.length - 2))
+
+    /** Родственные и ласковые слова: «мама» = «мамуля», «деда» = «дедушка». */
+    private val FAMILY = listOf(
+        listOf("мам", "маман", "мамоч", "мамул"),
+        listOf("пап", "папоч", "папул", "папаш"),
+        listOf("дед", "дедул", "дедуш"),
+        listOf("баб", "бабул", "бабуш"),
+        listOf("дочь", "дочк", "дочур", "доч"),
+        listOf("сын", "сынок", "сынул", "сынуш"),
+        listOf("сестр", "сестрен", "сестрич"),
+        listOf("брат", "братик", "брател"),
+        listOf("муж", "муженьк", "мужик"),
+        listOf("жен", "женуш", "женк"),
+        listOf("душ", "душк", "душен", "зайк", "зайч", "солныш", "котик", "котен", "дружок", "дружоч", "любим", "милый", "милая")
+    )
+
+    private fun sameFamily(q: String, w: String): Boolean =
+        FAMILY.any { g -> g.any { q.startsWith(it) } && g.any { w.startsWith(it) } }
+
+    /** Расстояние Левенштейна: для опечаток. */
+    private fun lev(a: String, b: String): Int {
+        val d = IntArray(b.length + 1) { it }
+        for (i in 1..a.length) {
+            var prev = d[0]
+            d[0] = i
+            for (j in 1..b.length) {
+                val tmp = d[j]
+                d[j] = minOf(d[j] + 1, d[j - 1] + 1, prev + if (a[i - 1] == b[j - 1]) 0 else 1)
+                prev = tmp
+            }
+        }
+        return d[b.length]
+    }
+
+    /** 4 точно, 3 начало слова, 2 родственное, 1 опечатка, 0 не подходит. */
+    private fun matchWord(q: String, w: String): Int {
+        if (w == q) return 4
+        val qs = qstem(q)
+        if (qs.length >= 3 && w.startsWith(qs)) return 3
+        if (sameFamily(qs, w)) return 2
+        if (q.length >= 4 && w.length >= 4 && lev(w, q) <= 1) return 1
+        return 0
+    }
+
+    /** Строка контакта на экране, которая подходит к имени по смыслу. */
+    private fun bestRow(nodes: List<AccessibilityNodeInfo>, name: String): AccessibilityNodeInfo? {
+        val qs = name.lowercase().split(Regex("[^\\p{L}\\p{N}]+")).filter { it.length >= 2 }
+        if (qs.isEmpty()) return null
+        var best: AccessibilityNodeInfo? = null
+        var bestScore = 0
+        for (n in nodes) {
+            if (n.isEditable || !n.isVisibleToUser) continue
+            val lab = label(n).substringBefore('\n').substringBefore(',')
+            val words = lab.split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotEmpty() }
+            if (words.isEmpty()) continue
+            var total = 0
+            var ok = true
+            for (q in qs) {
+                val sc = words.maxOfOrNull { matchWord(q, it) } ?: 0
+                if (sc == 0) { ok = false; break }
+                total += sc
+            }
+            if (ok && total > bestScore) { bestScore = total; best = n }
+        }
+        return best
+    }
+
     private fun launch(ctx: Context): Intent? =
         app.packages.firstNotNullOfOrNull { ctx.packageManager.getLaunchIntentForPackage(it) }
 
@@ -93,7 +162,7 @@ object Telegram {
         val my = ++job
         // «Маше» ищем как «маш»: так находится и «Маша»
         val stems = name.lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
-            .map { w -> if (w.length > 3) w.trimEnd('а', 'я', 'е', 'у', 'ю', 'и', 'ы', 'й') else w }
+            .map { w -> qstem(w) }
         ctx.startActivity(open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
 
         step(s, my, say, "Не вижу поиск в ${app.title}.", { root ->
@@ -104,10 +173,7 @@ object Telegram {
                 main.postDelayed({
                     var found = ""
                     step(s, my, say, "Не нашёл контакт «$name».", { root ->
-                        val row = all(root).firstOrNull { n ->
-                            val words = label(n).split(Regex("[^\\p{L}\\p{N}]+"))
-                            !n.isEditable && n.isVisibleToUser && stems.all { st -> words.any { it.startsWith(st) } }
-                        }
+                        val row = bestRow(all(root), name)
                         if (row != null) { found = label(row).substringBefore('\n').substringBefore(',').take(40); press(s, row); true } else false
                     }) {
                         step(s, my, say, "Открыл чат, но не вижу поле сообщения.", { root -> set(root, msg) }) {

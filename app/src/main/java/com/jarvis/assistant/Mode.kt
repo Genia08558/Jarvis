@@ -7,7 +7,7 @@ object Mode {
     var onChange: (() -> Unit)? = null
 
     private fun p(c: Context) = c.getSharedPreferences("j", 0)
-    fun get(c: Context): String = p(c).getString("mode", "online") ?: "online"
+    fun get(c: Context): String = p(c).getString("mode", "offline") ?: "offline"
     fun set(c: Context, m: String) {
         p(c).edit().putString("mode", m).apply()
         onChange?.invoke()
