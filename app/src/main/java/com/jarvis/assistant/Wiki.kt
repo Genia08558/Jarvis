@@ -26,6 +26,18 @@ object Wiki {
         return try { conn.inputStream.bufferedReader().readText() } finally { conn.disconnect() }
     }
 
+    /** Первые восемь предложений статьи по теме, для конспекта. */
+    fun summary(t: String): String? {
+        if (t.isBlank()) return null
+        val found = JSONArray(get("https://ru.wikipedia.org/w/api.php?action=opensearch&limit=1&format=json&search=" +
+            URLEncoder.encode(t, "UTF-8"))).getJSONArray(1)
+        if (found.length() == 0) return null
+        val title = URLEncoder.encode(found.getString(0).replace(' ', '_'), "UTF-8")
+        val extract = JSONObject(get("https://ru.wikipedia.org/api/rest_v1/page/summary/$title")).optString("extract", "").trim()
+        if (extract.isEmpty()) return null
+        return Regex("(?<=[.!?])\\s+").split(extract).take(8).joinToString(" ")
+    }
+
     /** Первые несколько предложений из статьи или null, если статьи нет. */
     fun lookup(q: String): String? {
         val t = topic(q)

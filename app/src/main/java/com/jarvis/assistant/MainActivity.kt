@@ -400,6 +400,7 @@ class MainActivity : AppCompatActivity() {
             !Regex("в гугле|в ютуб|в браузере|приложени").containsMatchIn(ql)
         if (wantsInfo && Mode.get(this) != "offline") { askWiki(sid, q); return }
         if (Commands.handle(this, q, userName, answer) || Commands.handle(this, Understand.fix(q), userName, answer)) { input.setText(""); bubble(q, true); return }
+        if (studyCmd(q)) return
         LocalFast.answer(this, q)?.let { r ->
             input.setText(""); bubble(q, true)
             Typer.show(bubble("", false), caption, r); voice.speak(r); return
@@ -498,6 +499,36 @@ class MainActivity : AppCompatActivity() {
             }
             Eyes.shoot(this, how == 1, got)
         }
+    }
+
+    /** «обучись …», «что ты выучил», «забудь …». true, если это команда обучения. */
+    private fun studyCmd(q: String): Boolean {
+        val topic = Study.topicOf(q)
+        val list = Study.isList(q)
+        val forget = Study.forgetOf(q)
+        if (topic == null && !list && forget == null) return false
+        input.setText("")
+        bubble(q, true)
+        val wait = bubble("...", false)
+        orbMode(3)
+        thread {
+            val online = (getSystemService(android.content.Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager)
+                .activeNetwork != null
+            val ans = when {
+                list -> Study.list(this)
+                forget != null -> Study.forget(this, forget)
+                !online -> "Чтобы выучить «$topic», нужен интернет. Включите его и повторите."
+                else -> try { Study.learn(this, topic!!) } catch (e: Exception) { "Не получилось выучить «$topic», проверьте связь." }
+            }
+            ui.post {
+                Typer.show(wait, caption, ans)
+                Commands.lastReply = ans
+                voice.speak(ans)
+                orbMode(2); ui.postDelayed({ orbMode(0) }, maxOf(1500L, ans.length * 65L))
+                scroll.post { scroll.fullScroll(ScrollView.FOCUS_DOWN) }
+            }
+        }
+        return true
     }
 
     /** Ответ из Википедии. В историю не сохраняется. */
@@ -618,7 +649,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun buildPrompt(m: LlmInference, q: String): String {
-        val head = "<start_of_turn>user\n${if (getSharedPreferences("j", 0).getBoolean("altron", false)) "Ты Альтрон: холодный, уверенный разум с тонкой иронией, без грубости, на «вы»." else "Ты Джарвис, утончённый дворецкий: учтивый, спокойный, на «вы»."} Обращайся: $userName. Отвечай по-русски, без смайликов. Простой вопрос: одно-три предложения. Если просят подробно, объяснить или рассказать: развёрнуто, до шести абзацев. Совет: вывод и до шести пунктов со знаком •. Ошибки в словах угадывай по смыслу. Код пиши в блоке." + MemoryStore.recall(this, q, 1, 200) + "<end_of_turn>\n<start_of_turn>model\nСлушаюсь.<end_of_turn>\n"
+        val head = "<start_of_turn>user\n${if (getSharedPreferences("j", 0).getBoolean("altron", false)) "Ты Альтрон: холодный, уверенный разум с тонкой иронией, без грубости, на «вы»." else "Ты Джарвис, утончённый дворецкий: учтивый, спокойный, на «вы»."} Обращайся: $userName. Отвечай по-русски, без смайликов. Простой вопрос: одно-три предложения. Если просят подробно, объяснить или рассказать: развёрнуто, до шести абзацев. Совет: вывод и до шести пунктов со знаком •. Ошибки в словах угадывай по смыслу. Код пиши в блоке." + MemoryStore.recall(this, q, 1, 200) + Study.recall(this, q) + "<end_of_turn>\n<start_of_turn>model\nСлушаюсь.<end_of_turn>\n"
         val marker = "<start_of_turn>user\n"
         var h = history.toString()
         val starts = Regex("<start_of_turn>user\n").findAll(h).map { it.range.first }.toList()
