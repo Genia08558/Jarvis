@@ -171,7 +171,8 @@ object Telegram {
 
         step(s, my, say, "Не вижу поиск в ${app.title}.", { root ->
             val icon = all(root).firstOrNull { !it.isEditable && it.isVisibleToUser && (label(it).contains("поиск") || label(it).startsWith("search")) }
-            if (icon != null) { press(s, icon); true } else false
+            if (icon != null) { press(s, icon); true }
+            else all(root).any { it.isEditable && it.isVisibleToUser }
         }) {
             step(s, my, say, "Не нашёл поле поиска.", { root -> set(root, stems.joinToString(" ")) }) {
                 main.postDelayed({

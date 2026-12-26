@@ -77,6 +77,7 @@ class MainActivity : AppCompatActivity() {
         }
         Mode.set(this, "offline") // каждый запуск начинаем офлайн
         buildUi()
+        ui.postDelayed({ if (!handsFree && checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED) micBtn?.performClick() }, 2000L)
         caption?.text = "Я в офлайн-режиме: всё остаётся в телефоне. Чтобы включить Википедию и Groq, нажмите ⋮ и выберите «Режим: онлайн»."
         ui.postDelayed({ voice.start() }, 90000)
         try {
