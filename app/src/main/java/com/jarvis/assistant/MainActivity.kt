@@ -64,7 +64,7 @@ class MainActivity : AppCompatActivity() {
             oldH?.uncaughtException(th, e)
         }
         voice = VoiceHelper(this, { t -> runOnUiThread { onHeardText(t) } }, { m -> if (handsFree) { if (!m.startsWith("Распознавание")) relisten(900) } else Toast.makeText(this, m, Toast.LENGTH_SHORT).show() })
-        voice.onSpeechDone = { busyUntil = 0L; awakeUntil = System.currentTimeMillis() + 15000; if (hfActive()) voice.listen() }
+        voice.onSpeechDone = { busyUntil = 0L; if (sleepNow) sleepNow = false else awakeUntil = System.currentTimeMillis() + AWAKE_MS; if (hfActive()) voice.listen() }
         if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), 1)
         userName = getSharedPreferences("j", 0).getString("name", "") ?: ""
         if (!getSharedPreferences("j", 0).getBoolean("memfix1", false)) {
@@ -183,7 +183,7 @@ class MainActivity : AppCompatActivity() {
                 statusTv?.text = if (handsFree) "Слушаю…" else "Готов к работе"
                 if (handsFree) {
                     JarvisService.stopReq = false
-                    awakeUntil = System.currentTimeMillis() + 15000
+                    awakeUntil = System.currentTimeMillis() + AWAKE_MS
                     if (android.os.Build.VERSION.SDK_INT >= 33) requestPermissions(arrayOf("android.permission.POST_NOTIFICATIONS"), 3)
                     try { this@MainActivity.startForegroundService(android.content.Intent(this@MainActivity, JarvisService::class.java)) } catch (e: Throwable) {}
                     voice.listen()
@@ -695,6 +695,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     private var awakeUntil = 0L
+    private val AWAKE_MS = 120000L
+    private var sleepNow = false
     private var busyUntil = 0L
 
     private fun hfActive(): Boolean {
@@ -733,9 +735,16 @@ class MainActivity : AppCompatActivity() {
         val m = Regex("(альтрон|ультрон|джарвис|джарвиз|джервис|жарвис|ярвис|джарви)[,!. ]*(.*)").find(t.lowercase())
         val rest = if (m != null) m.groupValues[2].trim() else if (now < awakeUntil || Hands.pilot) t.trim() else null
         if (m != null) setPersona(m.groupValues[1] == "альтрон" || m.groupValues[1] == "ультрон")
+        if (rest != null && Regex("^(проснись|просыпайся|подъ[её]м|ты (здесь|тут))").containsMatchIn(rest.lowercase())) {
+            awakeUntil = now + AWAKE_MS; busyUntil = now + 5000; voice.speak("Слушаю, $userName."); return
+        }
+        if (m != null && Regex("^(спи|усни|отдыхай|засыпай)").containsMatchIn(m.groupValues[2].trim().lowercase())) {
+            awakeUntil = 0L; busyUntil = now + 3000; sleepNow = true; voice.speak("Сплю. Скажи: Джарвис, проснись."); return
+        }
         if (rest == null) { relisten(300); return }
         if (rest.isEmpty()) { busyUntil = now + 30000; voice.speak("Слушаю, $userName."); return }
         busyUntil = now + 90000
+        awakeUntil = now + AWAKE_MS
         input.setText(rest)
         onSend()
     }
