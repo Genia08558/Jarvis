@@ -703,6 +703,39 @@ class MainActivity : AppCompatActivity() {
         o.start()
     }
 
+    private fun goSleep() {
+        awakeUntil = 0L
+        voice.speak("Сплю. Разбуди меня кнопкой или уведомлением.")
+        ui.postDelayed({ if (handsFree) micBtn?.performClick(); showSleepNote() }, 4000L)
+    }
+
+    private fun showSleepNote() {
+        try {
+            val nm = getSystemService(NOTIFICATION_SERVICE) as android.app.NotificationManager
+            if (android.os.Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(android.app.NotificationChannel("sleep", "Джарвис спит", android.app.NotificationManager.IMPORTANCE_DEFAULT))
+            val open = android.content.Intent(this, MainActivity::class.java).putExtra("wake", true).addFlags(android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP or android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            val pi = android.app.PendingIntent.getActivity(this, 7, open, android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE)
+            val b = if (android.os.Build.VERSION.SDK_INT >= 26) android.app.Notification.Builder(this, "sleep") else android.app.Notification.Builder(this)
+            val n = b.setSmallIcon(applicationInfo.icon)
+                .setContentTitle("Джарвис спит")
+                .setContentText("Нажми, чтобы разбудить")
+                .setContentIntent(pi)
+                .setAutoCancel(true)
+                .build()
+            nm.notify(77, n)
+        } catch (e: Throwable) {}
+    }
+
+    private fun wakeUp() {
+        try { (getSystemService(NOTIFICATION_SERVICE) as android.app.NotificationManager).cancel(77) } catch (e: Throwable) {}
+        if (!handsFree) micBtn?.performClick()
+    }
+
+    override fun onNewIntent(intent: android.content.Intent?) {
+        super.onNewIntent(intent)
+        if (intent?.getBooleanExtra("wake", false) == true) wakeUp()
+    }
+
     override fun onStop() {
         super.onStop()
     }
@@ -745,6 +778,8 @@ class MainActivity : AppCompatActivity() {
 
     private fun onHeardText(t: String) {
         if (!hfActive()) { input.setText(t); onSend(); return }
+        val sleepCmd = t.lowercase().trim().trimEnd('.', '!', '?')
+        if (Regex("^(?:(?:джарвис|альтрон|ультрон)[,! ]+)?(?:спи|усни|спящий режим|в спящий режим|спящий|отдыхай|засыпай)$").matches(sleepCmd)) { goSleep(); return }
         val now = System.currentTimeMillis()
         val m = Regex("(альтрон|ультрон|джарвис|джарвиз|джервис|жарвис|ярвис|джарви)[,!. ]*(.*)").find(t.lowercase())
         val rest = if (m != null) m.groupValues[2].trim() else if (now < awakeUntil || Hands.pilot) t.trim() else null
