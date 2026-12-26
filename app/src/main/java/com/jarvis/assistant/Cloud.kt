@@ -54,7 +54,7 @@ object Cloud {
             "Ты Джарвис: утончённый дворецкий, учтивый, спокойный и остроумный в меру."
         val today = SimpleDateFormat("d MMMM yyyy", Locale("ru")).format(Date())
         return who + " Обращайся на «вы», собеседника зовут " + userName + ". Сегодня " + today +
-            ". Отвечай по-русски, ответ будет озвучен: одно-три предложения, без таблиц, ссылок и смайликов. Подробнее только если просят. Если не знаешь, так и скажи."
+            ". Отвечай по-русски, ответ будет озвучен. На простой вопрос одно-три предложения. Если просят подробно, объяснить или рассказать, отвечай развёрнуто, в нескольких абзацах. Без таблиц, ссылок и смайликов. Если не знаешь, так и скажи."
     }
 
     /** Отвечает по картинке. Вызывать не из главного потока. */
@@ -114,7 +114,7 @@ object Cloud {
             }
             msgs.put(JSONObject().put("role", "user").put("content", q))
             val body = JSONObject().put("model", MODEL).put("messages", msgs)
-                .put("reasoning_effort", "low").put("max_completion_tokens", if (search || Regex("подробн|полностью|код|сочинени|рассказ").containsMatchIn(q.lowercase())) 3000 else 1024)
+                .put("reasoning_effort", "low").put("max_completion_tokens", if (search || Regex("подробн|полностью|код|сочинени|рассказ|объясни|расскажи").containsMatchIn(q.lowercase())) 3000 else 2048)
             if (search) body.put("tool_choice", "required")
                 .put("tools", JSONArray().put(JSONObject().put("type", "browser_search")))
             conn = URL(URL_API).openConnection() as HttpURLConnection

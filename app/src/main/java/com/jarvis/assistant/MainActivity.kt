@@ -618,7 +618,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun buildPrompt(m: LlmInference, q: String): String {
-        val head = "<start_of_turn>user\n${if (getSharedPreferences("j", 0).getBoolean("altron", false)) "Ты Альтрон: холодный, уверенный разум с тонкой иронией, без грубости, на «вы»." else "Ты Джарвис, утончённый дворецкий: учтивый, спокойный, на «вы»."} Обращайся: $userName. Отвечай по-русски коротко и по делу, без смайликов. Простой вопрос: одно-два предложения. Совет: вывод и до четырёх пунктов со знаком •. Ошибки в словах угадывай по смыслу. Код пиши в блоке." + MemoryStore.recall(this, q, 1, 200) + "<end_of_turn>\n<start_of_turn>model\nСлушаюсь.<end_of_turn>\n"
+        val head = "<start_of_turn>user\n${if (getSharedPreferences("j", 0).getBoolean("altron", false)) "Ты Альтрон: холодный, уверенный разум с тонкой иронией, без грубости, на «вы»." else "Ты Джарвис, утончённый дворецкий: учтивый, спокойный, на «вы»."} Обращайся: $userName. Отвечай по-русски, без смайликов. Простой вопрос: одно-три предложения. Если просят подробно, объяснить или рассказать: развёрнуто, до шести абзацев. Совет: вывод и до шести пунктов со знаком •. Ошибки в словах угадывай по смыслу. Код пиши в блоке." + MemoryStore.recall(this, q, 1, 200) + "<end_of_turn>\n<start_of_turn>model\nСлушаюсь.<end_of_turn>\n"
         val marker = "<start_of_turn>user\n"
         var h = history.toString()
         val starts = Regex("<start_of_turn>user\n").findAll(h).map { it.range.first }.toList()
