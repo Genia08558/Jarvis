@@ -400,6 +400,10 @@ class MainActivity : AppCompatActivity() {
             !Regex("в гугле|в ютуб|в браузере|приложени").containsMatchIn(ql)
         if (wantsInfo && Mode.get(this) != "offline") { askWiki(sid, q); return }
         if (Commands.handle(this, q, userName, answer) || Commands.handle(this, Understand.fix(q), userName, answer)) { input.setText(""); bubble(q, true); return }
+        LocalFast.answer(this, q)?.let { r ->
+            input.setText(""); bubble(q, true)
+            Typer.show(bubble("", false), caption, r); voice.speak(r); return
+        }
         val quick = Quick.answer(q, userName, getSharedPreferences("j", 0).getBoolean("altron", false))
         if (quick != null) { input.setText(""); bubble(q, true); answer(quick); return }
         if (Cloud.ready(this)) { askCloud(sid, q); return }
