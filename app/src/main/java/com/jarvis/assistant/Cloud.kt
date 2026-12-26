@@ -100,8 +100,35 @@ object Cloud {
         }
     }
 
+    /** Читает потоковый ответ и отдаёт законченные предложения по мере поступления. */
+    private fun readStream(conn: HttpURLConnection, onPiece: (String) -> Unit): String {
+        val sb = StringBuilder()
+        var sent = 0
+        fun clean(x: String) = x.replace(Regex("【[^】]*】"), "").replace("**", "").trim()
+        conn.inputStream.bufferedReader().useLines { lines ->
+            for (line in lines) {
+                if (!line.startsWith("data:")) continue
+                val d = line.removePrefix("data:").trim()
+                if (d.isEmpty() || d == "[DONE]") continue
+                val piece = JSONObject(d).getJSONArray("choices").getJSONObject(0).optJSONObject("delta")?.optString("content", "") ?: continue
+                if (piece.isEmpty()) continue
+                sb.append(piece)
+                while (true) {
+                    val m = Regex("[.!?…](\\s|$)").find(sb.substring(sent)) ?: break
+                    val end = sent + m.range.last + 1
+                    val part = clean(sb.substring(sent, end))
+                    sent = end
+                    if (part.isNotEmpty()) onPiece(part)
+                }
+            }
+        }
+        val rest = clean(sb.substring(sent))
+        if (rest.isNotEmpty()) onPiece(rest)
+        return sb.toString()
+    }
+
     /** Вызывать не из главного потока. Второе значение: удалось ли получить ответ. */
-    fun ask(c: Context, userName: String, q: String): Pair<String, Boolean> {
+    fun ask(c: Context, userName: String, q: String, onPiece: ((String) -> Unit)? = null): Pair<String, Boolean> {
         var conn: HttpURLConnection? = null
         return try {
             val search = SEARCH.containsMatchIn(q.lowercase())
@@ -124,6 +151,7 @@ object Cloud {
             conn.doOutput = true
             conn.setRequestProperty("Authorization", "Bearer " + key(c))
             conn.setRequestProperty("Content-Type", "application/json")
+            if (onPiece != null && !search) body.put("stream", true)
             conn.outputStream.use { it.write(body.toString().toByteArray()) }
             val code = conn.responseCode
             if (code != 200) {
@@ -134,10 +162,12 @@ object Cloud {
                 }
                 return why to false
             }
-            val json = JSONObject(conn.inputStream.bufferedReader().readText())
-            val msg = json.getJSONArray("choices").getJSONObject(0).getJSONObject("message")
-            val text = (if (msg.isNull("content")) "" else msg.getString("content"))
-                .replace(Regex("【[^】]*】"), "").replace("**", "").trim()
+            val raw = if (onPiece != null && !search) readStream(conn, onPiece) else {
+                val json = JSONObject(conn.inputStream.bufferedReader().readText())
+                val msg = json.getJSONArray("choices").getJSONObject(0).getJSONObject("message")
+                if (msg.isNull("content")) "" else msg.getString("content")
+            }
+            val text = raw.replace(Regex("【[^】]*】"), "").replace("**", "").trim()
             if (text.isEmpty()) return "Ответ пришёл пустым. Спросите ещё раз." to false
             synchronized(turns) {
                 turns.add(q to text.take(600))

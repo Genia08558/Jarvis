@@ -328,6 +328,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun interruptSpeech() {
         busyUntil = 0L
+        replyGen++
         try { voice.stopSpeaking() } catch (e: Throwable) {}
     }
 
@@ -353,6 +354,9 @@ class MainActivity : AppCompatActivity() {
             Typer.show(bubble("", false), caption, smsReply); voice.speak(smsReply); return
         }
         if (Telegram.handle(this, q) { r -> ui.post { Typer.show(bubble("", false), caption, r); voice.speak(r) } }) {
+            input.setText(""); bubble(q, true); return
+        }
+        if (Extras.handle(this, q) { r -> ui.post { Typer.show(bubble("", false), caption, r); voice.speak(r) } }) {
             input.setText(""); bubble(q, true); return
         }
         val ql = q.lowercase().trim().trimEnd('.', '!', '?')
@@ -572,8 +576,16 @@ class MainActivity : AppCompatActivity() {
         val wait = bubble("...", false)
         orbMode(3)
         send.isEnabled = false
+        val gen = replyGen
+        var streamed = false
         thread {
-            val (ans, ok) = Cloud.ask(this, userName, q)
+            val (ans, ok) = Cloud.ask(this, userName, q) { piece ->
+                ui.post {
+                    if (gen == replyGen) {
+                        if (!streamed) { voice.speakFirst(piece); streamed = true } else voice.speakRest(piece)
+                    }
+                }
+            }
             // поиск в интернете следов на телефоне не оставляет
             if (ok && !Cloud.isSearch(q)) try {
                 SessionStore.addMessage(this, sid, q, ans)
@@ -584,7 +596,7 @@ class MainActivity : AppCompatActivity() {
                 if (!ok && local != null && !Cloud.isSearch(q)) { askLocal(local, sid, q, wait); return@post }
                 Typer.show(wait, caption, ans)
                 Commands.lastReply = ans
-                voice.speak(ans)
+                if (!streamed && gen == replyGen) voice.speak(ans)
                 orbMode(2); ui.postDelayed({ orbMode(0) }, maxOf(1500L, ans.length * 65L))
                 send.isEnabled = true
                 sess?.refresh()
@@ -698,6 +710,7 @@ class MainActivity : AppCompatActivity() {
     private val AWAKE_MS = 120000L
     private var sleepNow = false
     private var busyUntil = 0L
+    private var replyGen = 0
 
     private fun hfActive(): Boolean {
         if (handsFree && JarvisService.stopReq) {
