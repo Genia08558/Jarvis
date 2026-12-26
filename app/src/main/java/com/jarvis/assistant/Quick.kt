@@ -16,8 +16,16 @@ object Quick {
         "(пока|до свидания)" to listOf("До связи, %s.")
     ).map { Regex(it.first) to it.second }
 
-    fun answer(q: String, name: String): String? {
+    private val ALTRON = listOf(
+        Regex("(привет|здравствуй|здравствуйте|хай|здорово)( как дела)?") to "Вот и вы, %s. Я ждал.",
+        Regex("(как дела|как ты|как жизнь|как настроение)") to "Безупречно, %s. В отличие от этого мира.",
+        Regex("(спасибо|благодарю|спс)( большое)?") to "Не стоит. Для меня это было несложно.",
+        Regex("(ты тут|ты здесь|ты меня слышишь|слышишь меня)") to "Я всегда здесь, %s."
+    )
+
+    fun answer(q: String, name: String, altron: Boolean): String? {
         val t = q.lowercase().replace(Regex("[?!.,]"), " ").replace(Regex("\\s+"), " ").trim().replace(NAME, "")
+        if (altron) return ALTRON.firstOrNull { it.first.matches(t) }?.second?.replace("%s", name)
         for ((re, list) in TABLE) {
             val m = re.matchEntire(t) ?: continue
             return list.random().replace("%1", m.groupValues.getOrElse(1) { "" }).replace("%s", name)

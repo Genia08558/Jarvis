@@ -185,7 +185,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
         micBtn = mic
-        val clear = Button(this).apply { text = "🗑"; setOnClickListener { log.removeAllViews(); history.setLength(0) } }
+        val clear = Button(this).apply { text = "🗑"; setOnClickListener { log.removeAllViews(); history.setLength(0); Cloud.reset() } }
         row.addView(mic, LinearLayout.LayoutParams(dp(52), dp(48)).apply { leftMargin = dp(6) })
         row.addView(Button(this).apply { text = "📷"; setOnClickListener {
             showStudio()
@@ -320,6 +320,22 @@ class MainActivity : AppCompatActivity() {
         val sid = SessionStore.current(this)
         val q = input.text.toString().trim()
         if (q.isEmpty()) return
+        if (Regex("^(?:(?:джарвис|альтрон)[,! ]+)?(?:очисти|удали|сотри|подчисти) (?:все |всё )?(?:следы|историю|чат)[.!]*$").matches(q.lowercase())) {
+            input.setText(""); log.removeAllViews(); history.setLength(0); Cloud.reset(); Commands.lastReply = ""
+            SessionStore.delete(this, sid); SessionStore.current(this); sess?.refresh()
+            val done = "Этот разговор стёрт."
+            caption?.text = done; voice.speak(done); return
+        }
+        val keyReply = Cloud.keyCommand(this, q)
+        if (keyReply != null) {
+            input.setText(""); bubble("ключ ••••", true)
+            Typer.show(bubble("", false), caption, keyReply); voice.speak(keyReply); return
+        }
+        val smsReply = Commands.confirm(q)
+        if (smsReply != null) {
+            input.setText(""); bubble(q, true)
+            Typer.show(bubble("", false), caption, smsReply); voice.speak(smsReply); return
+        }
         if (Telegram.handle(this, q) { r -> ui.post { Typer.show(bubble("", false), caption, r); voice.speak(r) } }) {
             input.setText(""); bubble(q, true); return
         }
@@ -369,9 +385,13 @@ class MainActivity : AppCompatActivity() {
             }
         val hand = Hands.handle(this, q, voice)
         if (hand != null) { input.setText(""); bubble(q, true); answer(hand); if (Hands.pilot && !handsFree) micBtn?.performClick(); return }
+        val wantsInfo = Regex("^(?:(?:джарвис|альтрон)[,! ]+)?(?:найди|поищи|узнай)\\s").containsMatchIn(ql) &&
+            !Regex("в гугле|в ютуб|в браузере|приложени").containsMatchIn(ql)
+        if (wantsInfo && Cloud.ready(this)) { askCloud(sid, q); return }
         if (Commands.handle(this, q, userName, answer) || Commands.handle(this, Understand.fix(q), userName, answer)) { input.setText(""); bubble(q, true); return }
-        val quick = Quick.answer(q, userName)
+        val quick = Quick.answer(q, userName, getSharedPreferences("j", 0).getBoolean("altron", false))
         if (quick != null) { input.setText(""); bubble(q, true); answer(quick); return }
+        if (Cloud.ready(this)) { askCloud(sid, q); return }
         val m = llm ?: return
         input.setText("")
         bubble(q, true)
@@ -421,6 +441,31 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun askCloud(sid: String, q: String) {
+        input.setText("")
+        bubble(q, true)
+        val wait = bubble("...", false)
+        orbMode(3)
+        send.isEnabled = false
+        thread {
+            val (ans, ok) = Cloud.ask(this, userName, q)
+            // поиск в интернете следов на телефоне не оставляет
+            if (ok && !Cloud.isSearch(q)) try {
+                SessionStore.addMessage(this, sid, q, ans)
+                if (SessionStore.needsTitle(this, sid)) SessionStore.setTitle(this, sid, q.take(40), false)
+            } catch (e: Throwable) {}
+            ui.post {
+                Typer.show(wait, caption, ans)
+                Commands.lastReply = ans
+                voice.speak(ans)
+                orbMode(2); ui.postDelayed({ orbMode(0) }, maxOf(1500L, ans.length * 65L))
+                send.isEnabled = true
+                sess?.refresh()
+                scroll.post { scroll.fullScroll(ScrollView.FOCUS_DOWN) }
+            }
+        }
+    }
+
         private val pickPhoto = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.GetContent()) { uri: android.net.Uri? ->
         if (uri != null) processPhoto(uri)
     }
@@ -456,6 +501,7 @@ class MainActivity : AppCompatActivity() {
     private fun loadSession(id: String) {
         log.removeAllViews()
         history.setLength(0)
+        Cloud.reset()
         for ((q, a) in SessionStore.messages(this, id)) {
             bubble(q, true)
             bubble(a, false)
@@ -489,7 +535,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun buildPrompt(m: LlmInference, q: String): String {
-        val head = "<start_of_turn>user\nТы Джарвис, утончённый дворецкий: учтивый, спокойный, на «вы». Обращайся: $userName. Отвечай по-русски коротко и по делу, без смайликов. Простой вопрос: одно-два предложения. Совет: вывод и до четырёх пунктов со знаком •. Ошибки в словах угадывай по смыслу. Код пиши в блоке." + MemoryStore.recall(this, q, 1, 200) + "<end_of_turn>\n<start_of_turn>model\nСлушаюсь.<end_of_turn>\n"
+        val head = "<start_of_turn>user\n${if (getSharedPreferences("j", 0).getBoolean("altron", false)) "Ты Альтрон: холодный, уверенный разум с тонкой иронией, без грубости, на «вы»." else "Ты Джарвис, утончённый дворецкий: учтивый, спокойный, на «вы»."} Обращайся: $userName. Отвечай по-русски коротко и по делу, без смайликов. Простой вопрос: одно-два предложения. Совет: вывод и до четырёх пунктов со знаком •. Ошибки в словах угадывай по смыслу. Код пиши в блоке." + MemoryStore.recall(this, q, 1, 200) + "<end_of_turn>\n<start_of_turn>model\nСлушаюсь.<end_of_turn>\n"
         val marker = "<start_of_turn>user\n"
         var h = history.toString()
         val starts = Regex("<start_of_turn>user\n").findAll(h).map { it.range.first }.toList()

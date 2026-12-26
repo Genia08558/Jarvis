@@ -197,6 +197,24 @@ object Commands {
         return best
     }
 
+    private var pendingSms: Triple<String, String, String>? = null
+    private var pendingAt = 0L
+
+    /** Ответ «да» или «нет» на вопрос об отправке SMS. */
+    fun confirm(q: String): String? {
+        val p = pendingSms ?: return null
+        pendingSms = null
+        if (System.currentTimeMillis() - pendingAt > 60000) return null
+        val t = q.lowercase().replace(Regex("^(?:джарвис|альтрон)[,!. ]+"), "").replace(",", "").trim().trimEnd('.', '!')
+        if (Regex("^(нет|отмена|отмени|не надо|не отправляй)$").matches(t)) return "Отменил."
+        if (!Regex("^(да|отправь|отправить|отправляй|да отправь|подтверждаю)$").matches(t)) return null
+        return try {
+            val sm = android.telephony.SmsManager.getDefault()
+            sm.sendMultipartTextMessage(p.second, null, sm.divideMessage(p.third), null, null)
+            "Отправил сообщение для " + p.first + "."
+        } catch (e: Throwable) { "Прошу прощения, не удалось отправить сообщение." }
+    }
+
     private fun sms(ctx: Context, who: String, text: String): String? {
         val need = listOf(android.Manifest.permission.READ_CONTACTS, android.Manifest.permission.SEND_SMS)
             .filter { ctx.checkSelfPermission(it) != android.content.pm.PackageManager.PERMISSION_GRANTED }
@@ -205,12 +223,11 @@ object Commands {
             return "Разрешите доступ к контактам и сообщениям, затем повторите команду."
         }
         val c = findContact(ctx, who) ?: return null
-        val body = text.replaceFirstChar { it.uppercase() }
-        return try {
-            val sm = android.telephony.SmsManager.getDefault()
-            sm.sendMultipartTextMessage(c.second, null, sm.divideMessage(body), null, null)
-            "Отправил сообщение для " + c.first + ": " + body
-        } catch (e: Throwable) { "Прошу прощения, не удалось отправить сообщение." }
+        val body = Telegram.cutEnd(text).replaceFirstChar { it.uppercase() }
+        if (body.isEmpty()) return "Что написать?"
+        pendingSms = Triple(c.first, c.second, body)
+        pendingAt = System.currentTimeMillis()
+        return "SMS для " + c.first + ": «" + body + "». Отправить? Скажите «да» или «нет»."
     }
 
     private fun site(ctx: Context, what: String): String {
