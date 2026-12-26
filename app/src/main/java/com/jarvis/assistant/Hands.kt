@@ -17,6 +17,23 @@ class HandsService : AccessibilityService() {
     override fun onInterrupt() {}
     override fun onDestroy() { instance = null; super.onDestroy() }
 
+    /** Один снимок экрана по команде «что на экране». */
+    fun shot(done: (android.graphics.Bitmap?) -> Unit) {
+        if (android.os.Build.VERSION.SDK_INT < 30) { done(null); return }
+        try {
+            takeScreenshot(android.view.Display.DEFAULT_DISPLAY, mainExecutor, object : AccessibilityService.TakeScreenshotCallback {
+                override fun onSuccess(screenshot: AccessibilityService.ScreenshotResult) {
+                    val buffer = screenshot.hardwareBuffer
+                    val bmp = android.graphics.Bitmap.wrapHardwareBuffer(buffer, screenshot.colorSpace)
+                        ?.copy(android.graphics.Bitmap.Config.ARGB_8888, false)
+                    buffer.close()
+                    done(bmp)
+                }
+                override fun onFailure(errorCode: Int) { done(null) }
+            })
+        } catch (e: Exception) { done(null) }
+    }
+
     fun swipe(down: Boolean): Boolean {
         val m = resources.displayMetrics
         val x = m.widthPixels / 2f

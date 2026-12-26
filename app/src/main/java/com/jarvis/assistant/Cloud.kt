@@ -56,6 +56,49 @@ object Cloud {
             ". Отвечай по-русски, ответ будет озвучен: одно-три предложения, без таблиц, ссылок и смайликов. Подробнее только если просят. Если не знаешь, так и скажи."
     }
 
+    /** Отвечает по картинке. Вызывать не из главного потока. */
+    fun see(c: Context, userName: String, q: String, picture: android.graphics.Bitmap): String {
+        var conn: HttpURLConnection? = null
+        return try {
+            val k = minOf(1f, 1280f / maxOf(picture.width, picture.height))
+            val small = android.graphics.Bitmap.createScaledBitmap(picture, (picture.width * k).toInt(), (picture.height * k).toInt(), true)
+            val out = java.io.ByteArrayOutputStream()
+            small.compress(android.graphics.Bitmap.CompressFormat.JPEG, 80, out)
+            val data = "data:image/jpeg;base64," + android.util.Base64.encodeToString(out.toByteArray(), android.util.Base64.NO_WRAP)
+            val content = JSONArray()
+                .put(JSONObject().put("type", "text").put("text", system(c, userName) + " Тебе показали снимок. Вопрос: " + q))
+                .put(JSONObject().put("type", "image_url").put("image_url", JSONObject().put("url", data)))
+            val body = JSONObject().put("model", "qwen/qwen3.8-27b")
+                .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", content)))
+                .put("max_completion_tokens", 2048)
+            conn = URL(URL_API).openConnection() as HttpURLConnection
+            conn.requestMethod = "POST"
+            conn.connectTimeout = 6000
+            conn.readTimeout = 40000
+            conn.doOutput = true
+            conn.setRequestProperty("Authorization", "Bearer " + key(c))
+            conn.setRequestProperty("Content-Type", "application/json")
+            conn.outputStream.use { it.write(body.toString().toByteArray()) }
+            val code = conn.responseCode
+            if (code == 429) return "Лимит на зрение пока исчерпан. Попробуйте позже."
+            if (code != 200) return "Не смог рассмотреть, код $code."
+            val msg = JSONObject(conn.inputStream.bufferedReader().readText())
+                .getJSONArray("choices").getJSONObject(0).getJSONObject("message")
+            val text = (if (msg.isNull("content")) "" else msg.getString("content"))
+                .replace(Regex("(?s)<think>.*?(</think>|$)"), "").replace("**", "").trim()
+            if (text.isEmpty()) return "Не смог рассмотреть. Повторите."
+            synchronized(turns) {
+                turns.add(q to text.take(600))
+                while (turns.size > 3) turns.removeAt(0)
+            }
+            text
+        } catch (e: Exception) {
+            "Не удалось связаться с интернетом. Проверьте связь."
+        } finally {
+            conn?.disconnect()
+        }
+    }
+
     /** Вызывать не из главного потока. Второе значение: удалось ли получить ответ. */
     fun ask(c: Context, userName: String, q: String): Pair<String, Boolean> {
         var conn: HttpURLConnection? = null
@@ -70,7 +113,7 @@ object Cloud {
             }
             msgs.put(JSONObject().put("role", "user").put("content", q))
             val body = JSONObject().put("model", MODEL).put("messages", msgs)
-                .put("reasoning_effort", "low").put("max_completion_tokens", if (search) 2048 else 1024)
+                .put("reasoning_effort", "low").put("max_completion_tokens", if (search || Regex("подробн|полностью|код|сочинени|рассказ").containsMatchIn(q.lowercase())) 3000 else 1024)
             if (search) body.put("tool_choice", "required")
                 .put("tools", JSONArray().put(JSONObject().put("type", "browser_search")))
             conn = URL(URL_API).openConnection() as HttpURLConnection

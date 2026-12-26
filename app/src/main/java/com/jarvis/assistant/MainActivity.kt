@@ -354,6 +354,14 @@ class MainActivity : AppCompatActivity() {
         }
         val named = Regex("^(альтрон|ультрон|джарвис)[,!. ]+").find(ql)
         if (named != null) voice.setPersona(named.groupValues[1] != "джарвис")
+        val eyes = ql.replace(Regex("^(?:альтрон|ультрон|джарвис)[,!. ]+"), "")
+        val how = when {
+            Regex("^(?:что (?:у меня )?на экране|посмотри (?:на )?(?:мой )?экран|демонстрация экрана)(?:[\\s,].*)?$").matches(eyes) -> 2
+            Regex("^(?:посмотри на меня|как я выгляжу|посмотри фронтальной|включи фронтальную камеру)(?:[\\s,].*)?$").matches(eyes) -> 1
+            Regex("^(?:что ты видишь|что видишь|что передо мной|посмотри камерой)(?:[\\s,].*)?$|^посмотри(?: вокруг)?$").matches(eyes) -> 0
+            else -> -1
+        }
+        if (how >= 0) { look(q, how); return }
         if (Regex("улучш\\S* (и|или) монтаж|монтаж\\S* (и|или) улучш|открой (фото|видео)редактор|обработай (фото|видео)").containsMatchIn(ql)) {
             input.setText("")
             showStudio()
@@ -395,7 +403,10 @@ class MainActivity : AppCompatActivity() {
         val m = llm ?: return
         input.setText("")
         bubble(q, true)
-        val wait = bubble("...", false)
+        askLocal(m, sid, q, bubble("...", false))
+    }
+
+    private fun askLocal(m: LlmInference, sid: String, q: String, wait: TextView) {
         orbMode(3)
         send.isEnabled = false
         val mark = history.length
@@ -441,6 +452,47 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    /** how: 0 основная камера, 1 фронтальная, 2 экран. Снимок не сохраняется на телефоне. */
+    private fun look(q: String, how: Int) {
+        input.setText("")
+        bubble(q, true)
+        fun reply(t: String) { Typer.show(bubble("", false), caption, t); voice.speak(t) }
+        if (!Cloud.ready(this)) { reply("Чтобы видеть, мне нужны интернет и ключ."); return }
+        val got: (android.graphics.Bitmap?) -> Unit = { bmp ->
+            ui.post {
+                if (bmp == null) reply("Не получилось сделать снимок. Для камеры я должен быть открыт на экране, а для экрана переключите службу Джарвис выключить и включить.")
+                else {
+                    val view = ImageView(this).apply { setImageBitmap(bmp); adjustViewBounds = true }
+                    log.addView(view, LinearLayout.LayoutParams(dp(160), -2))
+                    val wait = bubble("...", false)
+                    orbMode(3)
+                    thread {
+                        val ans = Cloud.see(this, userName, q, bmp)
+                        ui.post {
+                            Typer.show(wait, caption, ans)
+                            Commands.lastReply = ans
+                            voice.speak(ans)
+                            orbMode(2); ui.postDelayed({ orbMode(0) }, maxOf(1500L, ans.length * 65L))
+                            scroll.post { scroll.fullScroll(ScrollView.FOCUS_DOWN) }
+                        }
+                    }
+                }
+            }
+        }
+        if (how == 2) {
+            val service = HandsService.instance
+            if (service == null || android.os.Build.VERSION.SDK_INT < 30) { reply("Включите службу Джарвис в специальных возможностях и повторите."); return }
+            reply("Откройте нужный экран. Посмотрю через пять секунд.")
+            ui.postDelayed({ service.shot(got) }, 5000)
+        } else {
+            if (checkSelfPermission(android.Manifest.permission.CAMERA) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                requestPermissions(arrayOf(android.Manifest.permission.CAMERA), 9)
+                reply("Разрешите камеру и повторите."); return
+            }
+            Eyes.shoot(this, how == 1, got)
+        }
+    }
+
     private fun askCloud(sid: String, q: String) {
         input.setText("")
         bubble(q, true)
@@ -455,6 +507,8 @@ class MainActivity : AppCompatActivity() {
                 if (SessionStore.needsTitle(this, sid)) SessionStore.setTitle(this, sid, q.take(40), false)
             } catch (e: Throwable) {}
             ui.post {
+                val local = llm
+                if (!ok && local != null && !Cloud.isSearch(q)) { askLocal(local, sid, q, wait); return@post }
                 Typer.show(wait, caption, ans)
                 Commands.lastReply = ans
                 voice.speak(ans)
