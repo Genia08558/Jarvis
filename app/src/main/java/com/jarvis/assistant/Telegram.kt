@@ -48,18 +48,22 @@ object Telegram {
         if (waiting == 1) { who = text; waiting = 2; asked = System.currentTimeMillis(); say("Что написать?"); return true }
         if (waiting == 2) { waiting = 0; send(ctx, who, cutEnd(text), say); return true }
 
-        val verb = Regex("^(?:напиши|напишите|пиши|пишите|отправь|отправьте|отправляй|скинь)\\s+(.+)$", RegexOption.IGNORE_CASE).find(text) ?: return false
-        var rest = verb.groupValues[1].trim()
+        // команда может стоять в любом месте фразы: «открой телеграм там чат Надя напиши ей привет»
+        val vm = Regex("(?:^|\\s)(?:напиши|напишите|пиши|пишите|отправь|отправьте|отправляй|скинь)\\s+(.+)$", RegexOption.IGNORE_CASE).find(text) ?: return false
+        val pre = text.substring(0, vm.range.first)
+        var rest = vm.groupValues[1].trim().replace(Regex("^(?:ей|ему|им)(?:\\s*,)?\\s+", RegexOption.IGNORE_CASE), "")
         var chosen: App? = null
         var mention: Regex? = null
         for (x in APPS) {
             val re = Regex("(?:\\bв\\s+|\\bчерез\\s+)?\\b(?:" + x.words + ")\\b", RegexOption.IGNORE_CASE)
-            if (re.containsMatchIn(rest)) { chosen = x; mention = re; break }
+            if (re.containsMatchIn(text)) { chosen = x; mention = re; break }
         }
         if (chosen == null || mention == null) return false
         app = chosen
         draft = null
         rest = mention.replaceFirst(rest, " ").trim()
+        // имя контакта из «… чат Надя …», если оно стоит до команды
+        Regex("\\b(?:чат|чату|контакт|контакту)\\s+(\\S+)", RegexOption.IGNORE_CASE).find(pre)?.let { rest = (it.groupValues[1] + " " + rest).trim() }
         rest = cutEnd(rest.replace(Regex("^(?:сообщение\\s+|контакту\\s+)+", RegexOption.IGNORE_CASE), "")
             .replace(Regex("\\bсообщение\\b(?! законч)", RegexOption.IGNORE_CASE), " ")
             .replace(Regex("\\s+"), " ").trim())
