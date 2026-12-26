@@ -48,7 +48,7 @@ object Telegram {
         if (waiting == 1) { who = text; waiting = 2; asked = System.currentTimeMillis(); say("Что написать?"); return true }
         if (waiting == 2) { waiting = 0; send(ctx, who, cutEnd(text), say); return true }
 
-        val verb = Regex("^(?:напиши|отправь|напишите|скинь)\\s+(.+)$", RegexOption.IGNORE_CASE).find(text) ?: return false
+        val verb = Regex("^(?:напиши|напишите|пиши|пишите|отправь|отправьте|отправляй|скинь)\\s+(.+)$", RegexOption.IGNORE_CASE).find(text) ?: return false
         var rest = verb.groupValues[1].trim()
         var chosen: App? = null
         var mention: Regex? = null

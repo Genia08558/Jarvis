@@ -79,7 +79,7 @@ object Extras {
 
         // открыть приложение или сайт
         val open = Regex("^(?:открой|открыть|запусти|запустить) (.+)$").find(t)
-        if (open != null) {
+        if (open != null && open.groupValues[1].trim().split(" ").size <= 3) {
             val name = open.groupValues[1].trim()
                 .removePrefix("приложение ").removePrefix("сайт ").removePrefix("страницу ")
             val pkg = findApp(c, name)
