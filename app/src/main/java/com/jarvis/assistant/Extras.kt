@@ -31,6 +31,7 @@ object Extras {
         val t = q.lowercase().trim().trimEnd('.', '!', '?')
             .replace(Regex("^(?:джарвис|альтрон|ультрон)[,! ]+"), "").replace(Regex("\\s+"), " ")
 
+        if (Calc.handle(q, say)) return true
         if (Notes.handle(c, q, say)) return true
         if (Reminders.handle(c, t, say)) return true
 
