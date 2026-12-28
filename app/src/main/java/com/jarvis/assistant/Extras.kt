@@ -31,6 +31,8 @@ object Extras {
         val t = q.lowercase().trim().trimEnd('.', '!', '?')
             .replace(Regex("^(?:джарвис|альтрон|ультрон)[,! ]+"), "").replace(Regex("\\s+"), " ")
 
+        if (Reminders.handle(c, t, say)) return true
+
         // перевод
         val tr = Regex("^как (?:будет )?по-(\\S+) (.+)$").find(t)
             ?: Regex("^как (?:будет )?(.+?) по-(\\S+)$").find(t)?.let { m -> return translate(c, m.groupValues[1], m.groupValues[2], say) }
