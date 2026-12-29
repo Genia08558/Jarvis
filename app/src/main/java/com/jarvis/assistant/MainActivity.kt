@@ -427,7 +427,7 @@ class MainActivity : AppCompatActivity() {
         }
         val quick = Quick.answer(q, userName, getSharedPreferences("j", 0).getBoolean("altron", false))
         if (quick != null) { input.setText(""); bubble(q, true); answer(quick); return }
-        if (Regex("^(?:позвони|звони|включи|выключи|поставь|напиши|отправь|открой|запусти|удали|добавь|запиши|вычеркни|разбуди|сбрось|таймер|будильник|фонарик|отмени|перезвони)\\b", RegexOption.IGNORE_CASE).containsMatchIn(q.trim())) {
+        if (Regex("^(?:позвони|звони|включи|выключи|поставь|открой|запусти|удали|добавь|запиши|вычеркни|разбуди|сбрось|таймер|будильник|фонарик|отмени|перезвони)\\b", RegexOption.IGNORE_CASE).containsMatchIn(q.trim())) {
             val fixed = Understand.fix(q)
             if (fixed != q && !retrying) {
                 retrying = true

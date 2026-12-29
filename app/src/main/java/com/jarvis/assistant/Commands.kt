@@ -94,7 +94,7 @@ object Commands {
         if (cl != null) { cb(call(ctx, cl.groupValues[1].trim())); return true }
         val st = Regex("^(?:джарвис )?(?:(?:открой|открыть|зайди на|перейди на)\\s+сайт|зайди на|перейди на)\\s+(.+)$").find(t)
         if (st != null) { cb(site(ctx, st.groupValues[1].trim())); return true }
-        val sg = Regex("^(?:джарвис )?(?:напиши|отправь|скинь)\\s+(?:сообщение\\s+|смс\\s+)?(\\S+)\\s+(.+)$").find(t)
+        val sg = Regex("^(?:джарвис )?(?:напиши|отправь|скинь)\\s+(?:смс|sms)\\s+(?:сообщение\\s+)?(\\S+)\\s+(.+)$").find(t)
         if (sg != null && !Regex("код|программ|скрипт|функци|стих|рассказ|письмо|текст|статью|эссе|историю|шутку|сочинение|план|реферат|сказку|песню").containsMatchIn(sg.groupValues[1])) {
             val r = sms(ctx, sg.groupValues[1], sg.groupValues[2])
             if (r != null) { cb(r); return true }

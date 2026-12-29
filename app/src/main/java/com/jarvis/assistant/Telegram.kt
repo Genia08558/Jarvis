@@ -16,7 +16,9 @@ object Telegram {
     private val APPS = listOf(
         App("Telegram", "телег[а-я]*|тг|telegram", listOf("org.telegram.messenger", "org.telegram.messenger.web", "org.thunderdog.challegram")),
         App("WhatsApp", "ват[сц]ап[а-я]*|вотс[аэ]п[а-я]*|вацап[а-я]*|whatsapp", listOf("com.whatsapp", "com.whatsapp.w4b")),
-        App("Viber", "вайбер[а-я]*|viber", listOf("com.viber.voip"))
+        App("Viber", "вайбер[а-я]*|viber", listOf("com.viber.voip")),
+        App("Instagram", "инстаграм[а-я]*|инста|instagram", listOf("com.instagram.android")),
+        App("TikTok", "тик ?ток[а-я]*|tiktok", listOf("com.zhiliaoapp.musically", "com.ss.android.ugc.trill"))
     )
     private var app = APPS[0]
     private val main = Handler(Looper.getMainLooper())
@@ -58,10 +60,14 @@ object Telegram {
             val re = Regex("(?:\\bв\\s+|\\bчерез\\s+)?\\b(?:" + x.words + ")\\b", RegexOption.IGNORE_CASE)
             if (re.containsMatchIn(text)) { chosen = x; mention = re; break }
         }
-        if (chosen == null || mention == null) return false
-        app = chosen
+        if (chosen == null) {
+            // приложение не назвали: пишем в Telegram, но СМС, тексты и «напиши стих» сюда не относим
+            if (!Regex("^\\S+\\s+\\S+").containsMatchIn(rest) ||
+                Regex("^(?:смс|sms|стих|текст|код|письмо|эссе|рассказ|стать|сочинени|програм|скрипт|описани|резюме|заявлени|план|список|пост|сказк|песн|шутк|иде|вопрос|ответ)", RegexOption.IGNORE_CASE).containsMatchIn(rest)) return false
+        }
+        app = chosen ?: APPS[0]
         draft = null
-        rest = mention.replaceFirst(rest, " ").trim()
+        rest = (mention?.replaceFirst(rest, " ") ?: rest).trim()
         // имя контакта из «… чат Надя …», если оно стоит до команды
         Regex("\\b(?:чат|чату|контакт|контакту)\\s+(\\S+)", RegexOption.IGNORE_CASE).find(pre)?.let { rest = (it.groupValues[1] + " " + rest).trim() }
         rest = cutEnd(rest.replace(Regex("^(?:сообщение\\s+|контакту\\s+)+", RegexOption.IGNORE_CASE), "")
