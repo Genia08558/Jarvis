@@ -19,6 +19,7 @@ object Tools {
             .replace(Regex("\\s+"), " ")
             .lowercase()
         fun m(re: String) = Regex(re).find(t)
+        if (Music.handle(c, t, say)) return true
 
         if (Regex("^(?:включи|зажги|вруби) фонарик\\S*$").matches(t)) { say(torch(c, true)); return true }
         if (Regex("^(?:выключи|погаси|выруби) фонарик\\S*$").matches(t)) { say(torch(c, false)); return true }
