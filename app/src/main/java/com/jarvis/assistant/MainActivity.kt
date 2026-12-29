@@ -1,5 +1,8 @@
 package com.jarvis.assistant
 
+import com.jarvis.shared.Understand
+import com.jarvis.shared.Concise
+
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable

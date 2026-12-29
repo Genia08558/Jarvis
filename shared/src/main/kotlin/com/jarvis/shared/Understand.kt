@@ -1,4 +1,4 @@
-package com.jarvis.assistant
+package com.jarvis.shared
 
 /** Приводит фразу, сказанную своими словами или с ошибками, к понятной команде. */
 object Understand {
