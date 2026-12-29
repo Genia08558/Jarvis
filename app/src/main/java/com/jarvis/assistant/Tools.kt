@@ -23,6 +23,7 @@ object Tools {
         if (Regex("^(?:включи|зажги|вруби) фонарик\\S*$").matches(t)) { say(torch(c, true)); return true }
         if (Regex("^(?:выключи|погаси|выруби) фонарик\\S*$").matches(t)) { say(torch(c, false)); return true }
         if (Regex("^(?:какая|какой|какое|что за) (?:у (?:тебя|вас) )?(?:версия|версию|версии)(?: джарвиса)?(?: установлена| стоит)?$").matches(t) || Regex("^какой версии (?:у (?:тебя|вас) )?(?:установлена|стоит)(?: джарвис\S*)?$").matches(t)) { say(appVersion(c)); return true }
+        if (Regex("^(?:статус|доклад|отчет|отчёт|состояние)(?: систем\\S*)?$").matches(t)) { say(systemStatus(c)); return true }
         if (Regex("^(?:открой|открыть|включи|запусти|покажи) (?:камеру|камера|фотик|фотоаппарат)\\S*$").matches(t)) { say(openCamera(c)); return true }
 
         if (Regex("^помодоро$").matches(t)) { timer(c, 25 * 60, say); return true }
@@ -94,6 +95,21 @@ object Tools {
         val v = c.packageManager.getPackageInfo(c.packageName, 0).versionName ?: "неизвестна"
         "Установлена версия " + v + ". Это сборка номер " + v.substringAfterLast(".") + "."
     } catch (e: Exception) { "Не получилось узнать версию." }
+
+    /** Доклад в духе Джарвиса: заряд, время и дата. */
+    private fun systemStatus(c: Context): String = try {
+        val bi = c.registerReceiver(null, android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        val lvl = bi?.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, -1) ?: -1
+        val scale = bi?.getIntExtra(android.os.BatteryManager.EXTRA_SCALE, 100) ?: 100
+        val st = bi?.getIntExtra(android.os.BatteryManager.EXTRA_STATUS, -1) ?: -1
+        val charging = st == android.os.BatteryManager.BATTERY_STATUS_CHARGING || st == android.os.BatteryManager.BATTERY_STATUS_FULL
+        val pct = if (lvl >= 0 && scale > 0) lvl * 100 / scale else -1
+        val now = java.util.Date()
+        val time = java.text.SimpleDateFormat("HH:mm", java.util.Locale("ru")).format(now)
+        val date = java.text.SimpleDateFormat("d MMMM, EEEE", java.util.Locale("ru")).format(now)
+        val head = if (pct in 0..19 && !charging) "Внимание, низкий заряд." else "Все системы в норме."
+        head + " Заряд " + (if (pct >= 0) "$pct процентов" else "неизвестен") + (if (charging) ", идёт зарядка" else "") + ". Сейчас " + time + ", " + date + "."
+    } catch (e: Exception) { "Не получилось снять показания." }
 
     /** Открывает приложение камеры на телефоне. */
     private fun openCamera(c: Context): String = try {

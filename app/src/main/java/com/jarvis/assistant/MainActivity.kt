@@ -63,7 +63,7 @@ class MainActivity : AppCompatActivity() {
             try { java.io.File(filesDir, "crash.txt").writeText(e.stackTraceToString().take(1500)) } catch (x: Throwable) {}
             oldH?.uncaughtException(th, e)
         }
-        voice = VoiceHelper(this, { t -> runOnUiThread { onHeardText(t) } }, { m -> if (handsFree) { if (!m.startsWith("Распознавание")) relisten(900) } else Toast.makeText(this, m, Toast.LENGTH_SHORT).show() })
+        voice = VoiceHelper(this, { t -> runOnUiThread { onHeardText(t) } }, { m -> if (handsFree) { if (!m.startsWith("Распознавание")) relisten(2000) } else Toast.makeText(this, m, Toast.LENGTH_SHORT).show() })
         voice.onSpeechDone = { busyUntil = 0L; if (sleepNow) sleepNow = false else awakeUntil = System.currentTimeMillis() + AWAKE_MS; if (hfActive()) voice.listen() }
         if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), 1)
         userName = getSharedPreferences("j", 0).getString("name", "") ?: ""
@@ -723,8 +723,12 @@ class MainActivity : AppCompatActivity() {
 
     private fun goSleep() {
         awakeUntil = 0L
-        voice.speak("Сплю. Разбуди меня кнопкой или уведомлением.")
-        ui.postDelayed({ if (handsFree) micBtn?.performClick(); showSleepNote() }, 4000L)
+        handsFree = false
+        voice.stopListening()
+        micBtn?.text = "🎤"
+        statusTv?.text = "Сплю"
+        showSleepNote()
+        voice.speak("Сплю. Микрофон выключен. Разбуди меня нажатием уведомления или кнопки.")
     }
 
     private fun showSleepNote() {
@@ -806,7 +810,7 @@ class MainActivity : AppCompatActivity() {
             awakeUntil = now + AWAKE_MS; busyUntil = now + 5000; voice.speak("Слушаю, $userName."); return
         }
         if (m != null && Regex("^(спи|усни|отдыхай|засыпай)").containsMatchIn(m.groupValues[2].trim().lowercase())) {
-            awakeUntil = 0L; busyUntil = now + 3000; sleepNow = true; voice.speak("Сплю. Скажи: Джарвис, проснись."); return
+            goSleep(); return
         }
         if (rest == null) { relisten(300); return }
         if (rest.isEmpty()) { busyUntil = now + 30000; voice.speak("Слушаю, $userName."); return }
