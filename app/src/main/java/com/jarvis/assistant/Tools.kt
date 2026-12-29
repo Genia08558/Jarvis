@@ -5,6 +5,7 @@ import android.content.Intent
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
 import android.provider.AlarmClock
+import android.provider.MediaStore
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
@@ -21,6 +22,7 @@ object Tools {
 
         if (Regex("^(?:включи|зажги|вруби) фонарик\\S*$").matches(t)) { say(torch(c, true)); return true }
         if (Regex("^(?:выключи|погаси|выруби) фонарик\\S*$").matches(t)) { say(torch(c, false)); return true }
+        if (Regex("^(?:открой|открыть|включи|запусти|покажи) (?:камеру|камера|фотик|фотоаппарат)\\S*$").matches(t)) { say(openCamera(c)); return true }
 
         if (Regex("^помодоро$").matches(t)) { timer(c, 25 * 60, say); return true }
 
@@ -85,6 +87,13 @@ object Tools {
         sec % 60 == 0 -> (sec / 60).toString() + " мин"
         else -> sec.toString() + " сек"
     }
+
+    /** Открывает приложение камеры на телефоне. */
+    private fun openCamera(c: Context): String = try {
+        val i = Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (i.resolveActivity(c.packageManager) != null) { c.startActivity(i); "Открываю камеру." }
+        else { c.startActivity(Intent(MediaStore.ACTION_IMAGE_CAPTURE).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); "Открываю камеру." }
+    } catch (e: Exception) { "Не получилось открыть камеру." }
 
     private fun torch(c: Context, on: Boolean): String = try {
         val cm = c.getSystemService(Context.CAMERA_SERVICE) as CameraManager
