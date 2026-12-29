@@ -22,6 +22,7 @@ object Tools {
 
         if (Regex("^(?:включи|зажги|вруби) фонарик\\S*$").matches(t)) { say(torch(c, true)); return true }
         if (Regex("^(?:выключи|погаси|выруби) фонарик\\S*$").matches(t)) { say(torch(c, false)); return true }
+        if (Regex("^(?:какая|какой|какое|что за) (?:у (?:тебя|вас) )?(?:версия|версию|версии)(?: джарвиса)?(?: установлена| стоит)?$").matches(t) || Regex("^какой версии (?:у (?:тебя|вас) )?(?:установлена|стоит)(?: джарвис\S*)?$").matches(t)) { say(appVersion(c)); return true }
         if (Regex("^(?:открой|открыть|включи|запусти|покажи) (?:камеру|камера|фотик|фотоаппарат)\\S*$").matches(t)) { say(openCamera(c)); return true }
 
         if (Regex("^помодоро$").matches(t)) { timer(c, 25 * 60, say); return true }
@@ -87,6 +88,12 @@ object Tools {
         sec % 60 == 0 -> (sec / 60).toString() + " мин"
         else -> sec.toString() + " сек"
     }
+
+    /** Версия установленного Джарвиса: номер сборки совпадает с номером на GitHub. */
+    private fun appVersion(c: Context): String = try {
+        val v = c.packageManager.getPackageInfo(c.packageName, 0).versionName ?: "неизвестна"
+        "Установлена версия " + v + ". Это сборка номер " + v.substringAfterLast(".") + "."
+    } catch (e: Exception) { "Не получилось узнать версию." }
 
     /** Открывает приложение камеры на телефоне. */
     private fun openCamera(c: Context): String = try {
