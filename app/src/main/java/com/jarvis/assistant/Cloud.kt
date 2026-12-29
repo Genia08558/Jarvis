@@ -160,7 +160,7 @@ object Cloud {
                     429 -> "Бесплатный лимит пока исчерпан. Попробуйте чуть позже."
                     else -> "Облачный разум не ответил, код $code."
                 }
-                return why to false
+                return AI.fallback(c, userName, q) ?: (why to false)
             }
             val raw = if (onPiece != null && !search) readStream(conn, onPiece) else {
                 val json = JSONObject(conn.inputStream.bufferedReader().readText())

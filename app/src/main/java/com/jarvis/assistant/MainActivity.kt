@@ -427,6 +427,18 @@ class MainActivity : AppCompatActivity() {
         }
         val quick = Quick.answer(q, userName, getSharedPreferences("j", 0).getBoolean("altron", false))
         if (quick != null) { input.setText(""); bubble(q, true); answer(quick); return }
+        if (Regex("^(?:позвони|звони|включи|выключи|поставь|напиши|отправь|открой|запусти|удали|добавь|запиши|вычеркни|разбуди|сбрось|таймер|будильник|фонарик|отмени|перезвони)\\b", RegexOption.IGNORE_CASE).containsMatchIn(q.trim())) {
+            val fixed = Understand.fix(q)
+            if (fixed != q && !retrying) {
+                retrying = true
+                try { input.setText(fixed); onSend() } finally { retrying = false }
+                return
+            }
+            input.setText(""); bubble(q, true)
+            val msg = "Не понял команду. Скажи её короче, например: позвони маме или включи фонарик."
+            Typer.show(bubble("", false), caption, msg); voice.speak(msg)
+            return
+        }
         if (Cloud.ready(this)) { askCloud(sid, q); return }
         val m = llm ?: return
         input.setText("")
@@ -751,6 +763,7 @@ class MainActivity : AppCompatActivity() {
     private var sleepNow = false
     private var busyUntil = 0L
     private var replyGen = 0
+    private var retrying = false
 
     private fun hfActive(): Boolean {
         if (handsFree && JarvisService.stopReq) {
