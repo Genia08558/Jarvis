@@ -1,5 +1,7 @@
 package com.jarvis.assistant
 
+import com.jarvis.shared.ToolsParse
+
 import android.content.Context
 import android.content.Intent
 import android.hardware.camera2.CameraCharacteristics
@@ -20,6 +22,11 @@ object Tools {
             .lowercase()
         fun m(re: String) = Regex(re).find(t)
         if (Music.handle(c, t, say)) return true
+        ToolsParse.timerSeconds(t)?.let { sec -> timer(c, sec, say); return true }
+        ToolsParse.alarmTime(t)?.let { (h, min) -> alarm(c, h, min, say); return true }
+        ToolsParse.randomRange(t)?.let { (a, b) -> say("Выпало: " + (a + (Math.random() * (b - a + 1)).toInt())); return true }
+        ToolsParse.choose(t)?.let { opts -> say("Выбираю: " + opts.random()); return true }
+        ToolsParse.currencyCode(t)?.let { cur -> thread { say(rate(cur)) }; return true }
 
         if (Regex("^(?:включи|зажги|вруби) фонарик\\S*$").matches(t)) { say(torch(c, true)); return true }
         if (Regex("^(?:выключи|погаси|выруби) фонарик\\S*$").matches(t)) { say(torch(c, false)); return true }
