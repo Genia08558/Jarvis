@@ -37,3 +37,25 @@ jobs:
           tag_name: v${{ github.run_number }}
           files: Jarvis-*.apk
           make_latest: true
+
+  windows:
+    needs: apk
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: 8.9 }
+      - run: gradle :windows:installDist
+      - run: jpackage --type app-image --name Jarvis --input windows/build/install/windows/lib --main-jar windows.jar --main-class com.jarvis.windows.MainKt --dest out
+      - run: Compress-Archive -Path out/Jarvis -DestinationPath Jarvis-${{ github.run_number }}-windows.zip
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: Jarvis latest
+          files: Jarvis-${{ github.run_number }}-windows.zip
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ github.run_number }}
+          files: Jarvis-${{ github.run_number }}-windows.zip
