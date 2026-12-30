@@ -50,11 +50,14 @@ jobs:
       - run: gradle :windows:installDist
       - run: jpackage --type app-image --name Jarvis --input windows/build/install/windows/lib --main-jar windows.jar --main-class com.jarvis.windows.MainKt --dest out
       - run: Compress-Archive -Path out/Jarvis -DestinationPath Jarvis-${{ github.run_number }}-windows.zip
+      - run: Copy-Item Jarvis-${{ github.run_number }}-windows.zip Jarvis-windows.zip
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: latest
           name: Jarvis latest
-          files: Jarvis-${{ github.run_number }}-windows.zip
+          files: |
+            Jarvis-windows.zip
+            Jarvis-${{ github.run_number }}-windows.zip
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ github.run_number }}
